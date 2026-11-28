@@ -59,12 +59,12 @@ QImage renderAnnotatedAllMonitors(const QList<ScreenInfo> &screens, const QHash<
     return renderAnnotatedCrop(composed, QRectF(bounds), maxScale, doc);
 }
 
-bool shouldSavePrintImmediately(bool printOpensOverlay, bool forceShowOverlay, bool saveImmediatelyOnPrint)
+bool shouldSavePrintImmediately(bool printOpensOverlay, bool forceShowOverlay, bool privacyMode)
 {
     if (!printOpensOverlay && !forceShowOverlay) {
-        return true;
+        return true; // without the overlay there is nothing to release the capture from
     }
-    return saveImmediatelyOnPrint;
+    return !privacyMode;
 }
 
 bool shouldPurgeDeferredPrintOnEditorSave(const QString &deferredPrintPath, const QString &savedPath)

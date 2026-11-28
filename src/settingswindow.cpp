@@ -1939,21 +1939,20 @@ QWidget *SettingsWindow::createGeneralPage()
             app_->store().printOpensOverlay = on;
             app_->storeChanged();
         }
-        if (saveImmediatelyOnPrint_) {
-            saveImmediatelyOnPrint_->setEnabled(on);
+        if (privacyMode_) {
+            privacyMode_->setEnabled(on);
         }
     });
 
-    saveImmediatelyOnPrint_ = new QCheckBox(tr("Save full screenshot immediately on Print"), page);
-    form->addRow(QString(), saveImmediatelyOnPrint_);
+    privacyMode_ = new QCheckBox(tr("Privacy Mode: keep Print captures in memory"), page);
+    form->addRow(QString(), privacyMode_);
     form->addRow(QString(),
-                 makeHint(tr("Off by default: Print keeps the capture in memory until you save, copy, pin, or edit "
-                             "it. Turn this on to write the full screenshot to disk and copy it to the clipboard "
-                             "immediately when Print is pressed."),
+                 makeHint(tr("Print writes nothing to disk until you save, copy, pin, or export the capture. "
+                             "Warning: if Itsova crashes, every capture you have not saved is lost."),
                           page));
-    connect(saveImmediatelyOnPrint_, &QCheckBox::toggled, this, [this](bool on) {
+    connect(privacyMode_, &QCheckBox::toggled, this, [this](bool on) {
         if (!updating_) {
-            app_->store().saveImmediatelyOnPrint = on;
+            app_->store().privacyMode = on;
             app_->storeChanged();
         }
     });
@@ -2447,8 +2446,8 @@ void SettingsWindow::refreshStorage()
     trayHint_->setVisible(store.trayVisibility != TargetStore::TrayVisibility::Always);
     usePrintKey_->setChecked(store.usePrintKey);
     printOpensOverlay_->setChecked(store.printOpensOverlay);
-    saveImmediatelyOnPrint_->setChecked(store.saveImmediatelyOnPrint);
-    saveImmediatelyOnPrint_->setEnabled(store.printOpensOverlay);
+    privacyMode_->setChecked(store.privacyMode);
+    privacyMode_->setEnabled(store.printOpensOverlay);
     overlayStart_->setCurrentIndex(overlayStart_->findData(int(store.overlayStart)));
     resetPanelPosition_->setEnabled(!store.overlayPanelPositions.isEmpty());
     showFirstHintAgain_->setEnabled(store.overlayFirstHintShown);

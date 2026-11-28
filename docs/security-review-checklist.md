@@ -14,7 +14,7 @@ Itsova has not yet undergone an independent external security audit. Before tagg
 
 - [ ] Verify **Solid** redaction replaces every covered device pixel (including fractional-DPI edge rounding in `redactionPhysicalRect`) with an opaque flat color so no original pixel data remains in the exported image.
 - [ ] Verify UI tooltips, MCP descriptions, and documentation consistently recommend **Solid** for sensitive text and frame **Pixelate** and **Blur** as visual obfuscation filters without claiming independent forensic/cryptographic certification.
-- [ ] Verify unredacted `Print` captures are not leaked to disk or clipboard when redaction is used (RAM-first default and opt-in immediate-save cleanup paths).
+- [ ] Verify unredacted `Print` captures are not leaked to disk or clipboard when redaction is used (immediate-save default and opt-in Privacy Mode, #166).
 
 ## 3. File Permissions & Path Handling
 

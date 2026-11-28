@@ -189,7 +189,9 @@ public:
     bool hasExistingConfig = false; // true when loaded from a non-empty config file (#137)
     bool usePrintKey = true; // itsova owns the Print key (handed back to its previous owner when off)
     bool printOpensOverlay = true; // false: Print only saves the full screenshot
-    bool saveImmediatelyOnPrint = false; // true: write full screenshot + clipboard immediately on Print (#134)
+    // Privacy Mode (#166): Print keeps the capture in memory until the user saves, copies, pins or
+    // exports it. Off: every Print press writes the full screenshot immediately.
+    bool privacyMode = false;
     enum class OverlayStart { LastUsed, Frozen, Live };
     OverlayStart overlayStart = OverlayStart::LastUsed;
     bool lastOverlayFrozen = true; // the mode the overlay was in when it was last used

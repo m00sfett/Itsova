@@ -29,7 +29,7 @@ namespace itsova
 // Pure security policy guards preventing raw Print snapshots from leaking unredacted pixels.
 [[nodiscard]] bool shouldSavePrintImmediately(bool printOpensOverlay,
                                               bool forceShowOverlay,
-                                              bool saveImmediatelyOnPrint);
+                                              bool privacyMode);
 [[nodiscard]] bool shouldPurgeDeferredPrintOnEditorSave(const QString &deferredPrintPath, const QString &savedPath);
 [[nodiscard]] bool shouldBypassRawPrintFastPath(bool frozen, const QString &printPath, const AnnotationDocument &doc);
 [[nodiscard]] bool shouldDeletePrintFileOnCopy(const AnnotationDocument &doc, const QString &printPath);

@@ -276,9 +276,9 @@ void CaptureSession::savePrintImage()
         }
     }
 
-    // RAM-first default (#134): keep Print captures in memory until the user saves, copies, pins,
-    // or exports, unless immediate-save is explicitly enabled or Print runs without the overlay.
-    if (!shouldSavePrintImmediately(store().printOpensOverlay, forceShowOverlay_, store().saveImmediatelyOnPrint)) {
+    // Print saves immediately by default. Privacy Mode keeps the capture in memory until the user
+    // saves, copies, pins or exports it (#166).
+    if (!shouldSavePrintImmediately(store().printOpensOverlay, forceShowOverlay_, store().privacyMode)) {
         finishLatencyBenchIfDone();
         return;
     }

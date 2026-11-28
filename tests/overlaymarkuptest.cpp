@@ -169,14 +169,19 @@ void OverlayMarkupTest::redactionPrintLeakGuards()
     QVERIFY(QGuiApplication::clipboard()->image().isNull());
 
     // RAM-first default (#134): Print with overlay does not save immediately unless opted in.
-    QVERIFY(!shouldSavePrintImmediately(/*printOpensOverlay=*/true, /*forceShowOverlay=*/false,
-                                        /*saveImmediatelyOnPrint=*/false));
-    QVERIFY(!shouldSavePrintImmediately(/*printOpensOverlay=*/false, /*forceShowOverlay=*/true,
-                                        /*saveImmediatelyOnPrint=*/false));
+    // Default (#166): Print writes the full screenshot immediately, with and without the overlay.
     QVERIFY(shouldSavePrintImmediately(/*printOpensOverlay=*/true, /*forceShowOverlay=*/false,
-                                       /*saveImmediatelyOnPrint=*/true));
+                                       /*privacyMode=*/false));
+    QVERIFY(shouldSavePrintImmediately(/*printOpensOverlay=*/false, /*forceShowOverlay=*/true,
+                                       /*privacyMode=*/false));
+    // Privacy Mode keeps the capture in memory while an overlay can release it.
+    QVERIFY(!shouldSavePrintImmediately(/*printOpensOverlay=*/true, /*forceShowOverlay=*/false,
+                                        /*privacyMode=*/true));
+    QVERIFY(!shouldSavePrintImmediately(/*printOpensOverlay=*/false, /*forceShowOverlay=*/true,
+                                        /*privacyMode=*/true));
+    // Without any overlay there is nothing to release from, so Print still saves.
     QVERIFY(shouldSavePrintImmediately(/*printOpensOverlay=*/false, /*forceShowOverlay=*/false,
-                                       /*saveImmediatelyOnPrint=*/false));
+                                       /*privacyMode=*/true));
 
     // Deferred Ctrl+E cleanup (#134): only purge once saved to a different file.
     QVERIFY(!shouldPurgeDeferredPrintOnEditorSave(QString(), QStringLiteral("/tmp/new.png")));
