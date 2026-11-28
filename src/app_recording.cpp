@@ -567,8 +567,28 @@ void App::openOverlayForRecording()
     startWithPinsHidden(session, [session] { session->start(); });
 }
 
+bool App::confirmDiscardUnreleased()
+{
+    CaptureSession *session = session_.data();
+    if (!session || !session->holdsUnreleasedCapture()) {
+        return true;
+    }
+    QMessageBox box(QMessageBox::Warning, tr("Unsaved Capture"),
+                    tr("A Privacy Mode capture has not been saved. It is lost if Itsova quits now."),
+                    QMessageBox::NoButton);
+    QPushButton *keepBtn = box.addButton(tr("Keep Capture"), QMessageBox::RejectRole);
+    QPushButton *discardBtn = box.addButton(tr("Discard and Quit"), QMessageBox::DestructiveRole);
+    box.setDefaultButton(keepBtn);
+    box.setEscapeButton(keepBtn);
+    box.exec();
+    return box.clickedButton() == discardBtn;
+}
+
 void App::quit()
 {
+    if (!confirmDiscardUnreleased()) {
+        return;
+    }
     if (!recorder_->isBusy()) {
         QCoreApplication::quit();
         return;

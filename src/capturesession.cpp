@@ -279,6 +279,7 @@ void CaptureSession::savePrintImage()
     // Print saves immediately by default. Privacy Mode keeps the capture in memory until the user
     // saves, copies, pins or exports it (#166).
     if (!shouldSavePrintImmediately(store().printOpensOverlay, forceShowOverlay_, store().privacyMode)) {
+        unreleased_ = !textMode_;
         finishLatencyBenchIfDone();
         return;
     }

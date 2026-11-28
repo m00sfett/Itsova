@@ -220,6 +220,8 @@ public:
     void openSettings();
     // Escape, right click, Close: keeps the full screenshot (Print, prompting if redacted) or discards (Add Area).
     void close();
+    // Privacy Mode: a Print capture is held in memory and has not been saved, copied, pinned or exported (#166).
+    [[nodiscard]] bool holdsUnreleasedCapture() const { return unreleased_ && !finished_; }
 
     // Repaints every overlay and moves the bars.
     void changed();
@@ -281,6 +283,7 @@ private:
     QString transientHint_;
     int hoveredSelectionId_ = 0;
     bool finished_ = false;
+    bool unreleased_ = false; // see holdsUnreleasedCapture()
     bool switching_ = false; // Live to Frozen: overlays hidden while the frames are taken
     QRect desktopBounds_;
     QList<ScreenInfo> screens_;
