@@ -74,6 +74,9 @@ public Q_SLOTS:
     // "" for the stored default (#153). targetId must not be empty.
     Q_SCRIPTABLE QString StartRecordingWithQuality(const QString &targetId, int delaySeconds, const QString &quality);
     Q_SCRIPTABLE void StopRecording();
+    // #168/#169: the repeat shortcuts for scripts. RepeatLastRecording stops a running recording.
+    Q_SCRIPTABLE void RepeatLastScreenshot();
+    Q_SCRIPTABLE void RepeatLastRecording();
     // Opens the overlay with the Record drawer, to choose what to record (the widget's button).
     Q_SCRIPTABLE void OpenRecordOverlay();
     Q_SCRIPTABLE void PauseRecording(bool paused);

@@ -1529,24 +1529,95 @@ CliSimpleResult DBusCliBackend::stopRecording()
     return {err.isEmpty(), err.isEmpty() ? 0 : 1, {}, err};
 }
 
+CliSimpleResult DBusCliBackend::repeatLastScreenshot()
+{
+    QString err;
+    callControl(QStringLiteral("RepeatLastScreenshot"), {}, 10'000, &err);
+    return {err.isEmpty(), err.isEmpty() ? 0 : 1, {}, err};
+}
+
+CliSimpleResult DBusCliBackend::repeatLastRecording()
+{
+    QString err;
+    callControl(QStringLiteral("RepeatLastRecording"), {}, 10'000, &err);
+    return {err.isEmpty(), err.isEmpty() ? 0 : 1, {}, err};
+}
+
+CliSimpleResult DBusCliBackend::pauseRecording(bool paused)
+{
+    QString err;
+    callControl(QStringLiteral("PauseRecording"), {paused}, 10'000, &err);
+    return {err.isEmpty(), err.isEmpty() ? 0 : 1, {}, err};
+}
+
+CliSimpleResult DBusCliBackend::recordingState(QJsonObject *outState)
+{
+    QString err;
+    const QDBusMessage reply = callControl(QStringLiteral("RecordingState"), {}, 10'000, &err);
+    if (!err.isEmpty()) {
+        return {false, 1, {}, err};
+    }
+    *outState = QJsonDocument::fromJson(reply.arguments().value(0).toString().toUtf8()).object();
+    return {true, 0, {}, {}};
+}
+
+static int handleRepeat(const QStringList &args, CliBackend &backend, QIODevice &out, QIODevice &err)
+{
+    for (const QString &arg : args) {
+        if (arg == QLatin1String("-h") || arg == QLatin1String("--help")) {
+            writeLine(out, QStringLiteral("Usage: itsova repeat\n\n"
+                                          "Capture the last screenshot's target again with the same format, like "
+                                          "Ctrl+Print. Before the first screenshot it opens the overlay. For "
+                                          "recordings use itsova record --repeat."));
+            return 0;
+        }
+        writeLine(err, CliText::tr("Unexpected argument: %1").arg(arg));
+        return 2;
+    }
+    const CliSimpleResult res = backend.repeatLastScreenshot();
+    if (!res.ok) {
+        writeLine(err, res.error);
+    }
+    return res.exitCode;
+}
+
 static int handleRecord(const QStringList &args, CliBackend &backend, QIODevice &out, QIODevice &err)
 {
     QString target;
     QString quality;
     int delay = 0;
     bool stop = false;
+    QString action; // "repeat", "pause", "resume", "status"
+    bool json = false;
     for (int i = 0; i < args.size(); ++i) {
         const QString &arg = args.at(i);
         if (arg == QLatin1String("-h") || arg == QLatin1String("--help")) {
             writeLine(out, QStringLiteral("Usage: itsova record [--delay <seconds>] [--quality low|standard|high] "
                                           "<target>\n"
-                                          "       itsova record --stop\n\n"
+                                          "       itsova record --stop | --pause | --resume\n"
+                                          "       itsova record --repeat\n"
+                                          "       itsova record --status [--json]\n\n"
                                           "Record a monitor, area or window (see itsova list targets). "
-                                          "--quality applies to this recording only; GIF ignores it."));
+                                          "--quality applies to this recording only; GIF ignores it. --repeat "
+                                          "records the last recording's target with its settings, or stops a "
+                                          "running recording, like Ctrl+Shift+Print."));
             return 0;
         }
         if (arg == QLatin1String("--stop")) {
             stop = true;
+            continue;
+        }
+        if (arg == QLatin1String("--repeat") || arg == QLatin1String("--pause") || arg == QLatin1String("--resume")
+            || arg == QLatin1String("--status")) {
+            if (!action.isEmpty()) {
+                writeLine(err, CliText::tr("Use only one of --repeat, --pause, --resume and --status."));
+                return 2;
+            }
+            action = arg.mid(2);
+            continue;
+        }
+        if (arg == QLatin1String("--json")) {
+            json = true;
             continue;
         }
         if (arg == QLatin1String("--quality") || arg.startsWith(QLatin1String("--quality="))) {
@@ -1595,6 +1666,35 @@ static int handleRecord(const QStringList &args, CliBackend &backend, QIODevice 
         }
         target = arg;
     }
+    if (!action.isEmpty() && (stop || !target.isEmpty())) {
+        writeLine(err, CliText::tr("--%1 takes no target and cannot be combined with --stop.").arg(action));
+        return 2;
+    }
+    if (action == QLatin1String("status")) {
+        QJsonObject state;
+        const CliSimpleResult res = backend.recordingState(&state);
+        if (!res.ok) {
+            writeLine(err, res.error);
+            return res.exitCode;
+        }
+        if (json) {
+            writeLine(out, QString::fromUtf8(QJsonDocument(state).toJson(QJsonDocument::Compact)));
+        } else {
+            const QString status = state.value(QStringLiteral("state")).toString(QStringLiteral("idle"));
+            const QString name = state.value(QStringLiteral("targetName")).toString();
+            const QString path = state.value(QStringLiteral("path")).toString();
+            writeLine(out, name.isEmpty() ? status : QStringLiteral("%1\t%2\t%3").arg(status, name, path));
+        }
+        return 0;
+    }
+    if (!action.isEmpty()) {
+        const CliSimpleResult res = action == QLatin1String("repeat") ? backend.repeatLastRecording()
+                                                                       : backend.pauseRecording(action == QLatin1String("pause"));
+        if (!res.ok) {
+            writeLine(err, res.error);
+        }
+        return res.exitCode;
+    }
     if (stop) {
         const CliSimpleResult res = backend.stopRecording();
         if (!res.ok) {
@@ -1617,7 +1717,8 @@ bool isCliSubcommand(const QString &arg)
 {
     return arg == QLatin1String("capture") || arg == QLatin1String("list") || arg == QLatin1String("area")
         || arg == QLatin1String("interval") || arg == QLatin1String("overlay") || arg == QLatin1String("history")
-        || arg == QLatin1String("latency") || arg == QLatin1String("replay") || arg == QLatin1String("record");
+        || arg == QLatin1String("latency") || arg == QLatin1String("replay") || arg == QLatin1String("record")
+        || arg == QLatin1String("repeat");
 }
 
 int runCli(const QStringList &arguments, CliBackend &backend, QIODevice &out, QIODevice &err)
@@ -1649,6 +1750,9 @@ int runCli(const QStringList &arguments, CliBackend &backend, QIODevice &out, QI
     }
     if (subcommand == QLatin1String("latency")) {
         return handleLatency(subArgs, backend, out, err);
+    }
+    if (subcommand == QLatin1String("repeat")) {
+        return handleRepeat(subArgs, backend, out, err);
     }
     if (subcommand == QLatin1String("record")) {
         return handleRecord(subArgs, backend, out, err);
