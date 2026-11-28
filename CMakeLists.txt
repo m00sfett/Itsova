@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(itsova VERSION 0.12.6 LANGUAGES C CXX)
+project(itsova VERSION 0.13.0 LANGUAGES C CXX)
 
 set(ITSOVA_PRERELEASE "" CACHE STRING "Optional prerelease label without leading hyphen (e.g. beta.1)")
 if(NOT ITSOVA_PRERELEASE AND EXISTS "${CMAKE_SOURCE_DIR}/.git")
@@ -181,6 +181,7 @@ add_library(itsova_ui STATIC
     src/annotations/inlinetexteditor.cpp
     src/areaselector.cpp
     src/countdowntimer.cpp
+    src/editoriginaldialog.cpp
     src/exportdialog.cpp
     src/mcpconfirmdialog.cpp
     src/overlaypanel.cpp
@@ -369,6 +370,8 @@ if(BUILD_TESTING)
                                  SKIP_RETURN_CODE 77)
         endfunction()
         itsova_nested_test(overlay)
+        itsova_nested_test(print-default)
+        itsova_nested_test(print-privacy OPTIONS --rc "[General]\\nPrivacyMode=true")
         itsova_nested_test(pill OPTIONS --monitors 2 --size 1600x900)
         itsova_nested_test(keyboard OPTIONS --monitors 2 --size 1600x900 --apps kcalc)
         itsova_nested_test(pick OPTIONS --apps kcalc)

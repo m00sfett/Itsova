@@ -831,8 +831,48 @@ void App::forgetCapturePath(const QString &path)
     Q_EMIT targetsChanged();
 }
 
+QObject *App::activeOverlay() const
+{
+    if (session_) {
+        return session_.data();
+    }
+    if (selector_) {
+        return selector_.data();
+    }
+    return colorPicker_.data();
+}
+
+bool App::deferWhileOverlayOpen(std::function<void()> show)
+{
+    QObject *overlay = activeOverlay();
+    if (!overlay) {
+        return false;
+    }
+    pendingNotices_.append(std::move(show));
+    // Queued: the overlay's pointers are cleared by the time the queue runs.
+    connect(overlay, &QObject::destroyed, this, &App::flushPendingNotices,
+            Qt::ConnectionType(Qt::QueuedConnection | Qt::UniqueConnection));
+    return true;
+}
+
+void App::flushPendingNotices()
+{
+    if (QObject *overlay = activeOverlay()) {
+        connect(overlay, &QObject::destroyed, this, &App::flushPendingNotices,
+                Qt::ConnectionType(Qt::QueuedConnection | Qt::UniqueConnection));
+        return;
+    }
+    const QList<std::function<void()>> notices = std::exchange(pendingNotices_, {});
+    for (const std::function<void()> &show : notices) {
+        show();
+    }
+}
+
 void App::notifySaved(const QString &title, const QStringList &paths, const QStringList &errors)
 {
+    if (deferWhileOverlayOpen([this, title, paths, errors] { notifySaved(title, paths, errors); })) {
+        return;
+    }
     if (paths.isEmpty()) {
         if (errors.isEmpty() && !title.isEmpty()) {
             notify(QStringLiteral("captureSaved"), title, {});
@@ -990,12 +1030,21 @@ void App::notifyPartialCapture(const QString &title, const QStringList &messages
 
 void App::notify(const QString &eventId, const QString &title, const QStringList &messages)
 {
+    if (deferWhileOverlayOpen([this, eventId, title, messages] { notify(eventId, title, messages); })) {
+        return;
+    }
     const QString text = messages.join(QLatin1Char('\n'));
+    // Larger errors stay until the user dismisses them; small hints may time out (#166).
+    const bool persistent = eventId == QLatin1String("captureFailed") || eventId == QLatin1String("hookFailed")
+                            || eventId == QLatin1String("recordingInterrupted")
+                            || eventId == QLatin1String("settingsProblem");
+    const KNotification::NotificationFlags flags =
+        persistent ? KNotification::Persistent : KNotification::CloseOnTimeout;
     // Installed builds ship io.github.m00sfett.itsova.notifyrc, so notifications carry itsova's name and can be
     // configured in System Settings. Uninstalled development builds fall back to the system events.
     const bool haveEvents = haveNotifyEvents();
     if (haveEvents) {
-        KNotification::event(eventId, title, text, notifyComponentName());
+        KNotification::event(eventId, title, text, QString(), flags, notifyComponentName());
     } else {
         KNotification::StandardEvent fallback = KNotification::Error;
         if (eventId == QLatin1String("monitorChanged") || eventId == QLatin1String("recordingInterrupted")) {
@@ -1006,7 +1055,7 @@ void App::notify(const QString &eventId, const QString &title, const QStringList
                    || eventId == QLatin1String("textCopied")) {
             fallback = KNotification::Notification;
         }
-        KNotification::event(fallback, title, text);
+        KNotification::event(fallback, title, text, flags);
     }
 }
 
@@ -1331,15 +1380,19 @@ void App::openEditorFromCapture(const QImage &image, qreal scale, std::unique_pt
 void App::attachEditorWindow(QuickEditorWindow *window, const QString &deferredPrintPath, bool deferredClearClipboard)
 {
     window->setAttribute(Qt::WA_DeleteOnClose);
-    auto pendingPrint = std::make_shared<QString>(deferredPrintPath);
-    connect(window, &QuickEditorWindow::savedToFile, this,
-            [this, pendingPrint, deferredClearClipboard](const QString &savedPath, const QString &displayName) {
-                if (shouldPurgeDeferredPrintOnEditorSave(*pendingPrint, savedPath)) {
-                    const QString oldPrint = *pendingPrint;
-                    pendingPrint->clear();
-                    purgeUnredactedPrintFile(oldPrint, deferredClearClipboard);
-                    forgetCapturePath(oldPrint);
+    // The Print file stays unless the user picks it in the original dialog (#166).
+    if (!deferredPrintPath.isEmpty()) {
+        window->setOriginalPath(deferredPrintPath);
+    }
+    connect(window, &QuickEditorWindow::originalRemoved, this,
+            [this, deferredPrintPath, deferredClearClipboard](const QString &removedPath) {
+                if (removedPath == QFileInfo(deferredPrintPath).absoluteFilePath()) {
+                    purgeUnredactedPrintFile(removedPath, deferredClearClipboard);
                 }
+                forgetCapturePath(removedPath);
+            });
+    connect(window, &QuickEditorWindow::savedToFile, this,
+            [this](const QString &savedPath, const QString &displayName) {
                 recordCapture({savedPath}, displayName, QString(), QStringLiteral("editor"));
                 const std::optional<ImageFormat> fmt = imageFormatFromPath(savedPath);
                 runPostCaptureHook({}, displayName, {savedPath}, QDateTime::currentDateTime(),

@@ -189,7 +189,9 @@ public:
     bool hasExistingConfig = false; // true when loaded from a non-empty config file (#137)
     bool usePrintKey = true; // itsova owns the Print key (handed back to its previous owner when off)
     bool printOpensOverlay = true; // false: Print only saves the full screenshot
-    bool saveImmediatelyOnPrint = false; // true: write full screenshot + clipboard immediately on Print (#134)
+    // Privacy Mode (#166): Print keeps the capture in memory until the user saves, copies, pins or
+    // exports it. Off: every Print press writes the full screenshot immediately.
+    bool privacyMode = false;
     enum class OverlayStart { LastUsed, Frozen, Live };
     OverlayStart overlayStart = OverlayStart::LastUsed;
     bool lastOverlayFrozen = true; // the mode the overlay was in when it was last used
@@ -211,6 +213,8 @@ public:
     bool recordingHints = true; // #125: short hints for every recording state change, outside the video
     bool experimentalRecordingAudio = false;
     QString recordingMicrophoneDevice; // empty: use the system default
+    // The overlay's last audio choice, kept as the default for the next recording (#166).
+    RecordingAudioSelection recordingAudio;
     bool recordingCursor = true;
     // What the start/stop shortcut records (#124), pinned in the overlay; empty: ask in the overlay.
     // Taken once from the old [Recording] LastTarget.

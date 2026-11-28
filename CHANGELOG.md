@@ -9,11 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Optional experimental audio for MP4 and WebM recordings. Enable it under Settings → Storage, then choose system audio or the default microphone for each recording in the overlay. Recording starts silent by default and continues if the audio source is unavailable (#155).
+- Optional experimental audio for MP4 and WebM recordings. Enable it under Settings → Storage, then choose system audio or the default microphone in the overlay. A recording continues if the audio source is unavailable (#155).
 - Window recordings can capture a playback stream from the window's application. Itsova requires an unambiguous stream from the window's process and leaves the recording silent if it cannot select one (#156).
 - Settings → Storage can keep the system default microphone or select a specific recording device. Video continues silently if the selected device is unavailable (#157).
 - MP4 and WebM can record microphone audio alongside either system audio or window audio. Each source has its own track, and an unavailable source does not stop the other track (#158).
 - The current Arch and Debian recipes build the optional audio backend without raising the minimum KPipeWire version. Source builds can omit audio and still record video (#159).
+- Opt-in Privacy Mode under Settings → General keeps Print captures in memory until you save, copy, pin or export them. Captures you have not saved are lost if Itsova crashes; quitting with an unsaved capture asks first (#166).
+- Saving an edit over an existing file or over the Print screenshot asks what happens to the original: overwrite it, save the edit as a new file (default, the name can be changed), or delete the original and save the edit under a new name. Closing the dialog keeps everything (#166).
+
+### Changed
+
+- Print saves the full screenshot immediately again, also while the overlay opens. This replaces the RAM-first default from 0.12.0 and the *Save full screenshot immediately on Print* switch. Saving a selection in the overlay keeps the Print screenshot (#166).
+- The overlay keeps your last audio choice as the default for the next recording instead of starting silent each time. Audio stays off on a fresh install (#166).
+- Notifications wait until the overlay is closed. Capture, hook, settings and interrupted-recording errors stay on screen until you dismiss them (#166).
 
 ### Fixed
 

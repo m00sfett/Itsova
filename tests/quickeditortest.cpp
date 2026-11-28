@@ -40,6 +40,7 @@ class QuickEditorTest : public QObject
 
 private Q_SLOTS:
     void fileSaveSaveCopyAndCopyIsolation();
+    void editOriginalChoices();
     void captureHandoffPreservesVectorDocument();
     void undoableCropAndCoordinateShift();
     void photocraftZoomAndPan();
@@ -92,7 +93,14 @@ void QuickEditorTest::fileSaveSaveCopyAndCopyIsolation()
     const QString edited2 = QDir(tempDir.path()).filePath(QStringLiteral("sample_edited-2.png"));
     QVERIFY(QFileInfo::exists(edited2));
 
-    // Save must atomically update sample.png, clear dirty state, and still leave clipboard untouched.
+    // Closing the original dialog keeps everything and saves nothing (#166).
+    window.setEditOriginalOverride(EditOriginalChoice{});
+    QVERIFY(!window.save());
+    QVERIFY(window.isDirty());
+    QCOMPARE(QImage(samplePath).pixelColor(25, 25), bgColor);
+
+    // Overwrite must atomically update sample.png, clear dirty state, and still leave clipboard untouched.
+    window.setEditOriginalOverride(EditOriginalChoice{EditOriginalAction::Overwrite, {}});
     QVERIFY(window.save());
     QVERIFY(!window.isDirty());
     QCOMPARE(QImage(samplePath).pixelColor(25, 25), QColor(0, 0, 0));
@@ -105,6 +113,75 @@ void QuickEditorTest::fileSaveSaveCopyAndCopyIsolation()
     QVERIFY(!copied.isNull());
     QCOMPARE(copied.size(), QSize(120, 90));
     QCOMPARE(copied.pixelColor(25, 25), QColor(0, 0, 0));
+}
+
+void QuickEditorTest::editOriginalChoices()
+{
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+    TargetStore store;
+    store.captureDirectory = tempDir.path();
+    const QDir dir(tempDir.path());
+
+    const QString original = dir.filePath(QStringLiteral("shot.png"));
+    QVERIFY(makeSolidImage(QSize(40, 30), Qt::white).save(original, "PNG"));
+    QCOMPARE(suggestEditedPath(original, QStringLiteral("png")), dir.filePath(QStringLiteral("shot_edited.png")));
+    QVERIFY(makeSolidImage(QSize(4, 3), Qt::white).save(dir.filePath(QStringLiteral("shot_edited.png")), "PNG"));
+    QCOMPARE(suggestEditedPath(original, QStringLiteral("png")), dir.filePath(QStringLiteral("shot_edited-2.png")));
+
+    AnnotationItem rectItem;
+    rectItem.kind = ItemKind::Rectangle;
+    rectItem.rect = QRectF(2.0, 2.0, 10.0, 10.0);
+    rectItem.color = QColor(200, 0, 0);
+
+    // Save as a new file: the original stays, later saves go to the new file without asking.
+    {
+        QuickEditorWindow window(store, original);
+        window.canvas()->document()->undoStack().push(new AddItemCommand(window.canvas()->document(), rectItem));
+        const QString chosen = dir.filePath(QStringLiteral("renamed.png"));
+        window.setEditOriginalOverride(EditOriginalChoice{EditOriginalAction::SaveNew, chosen});
+        QVERIFY(window.save());
+        QVERIFY(QFileInfo::exists(original));
+        QVERIFY(QFileInfo::exists(chosen));
+        QCOMPARE(window.filePath(), chosen);
+        window.setEditOriginalOverride(EditOriginalChoice{}); // would refuse if asked again
+        window.canvas()->document()->undoStack().push(new AddItemCommand(window.canvas()->document(), rectItem));
+        QVERIFY(window.save());
+    }
+
+    // Delete the original and save the edit under a new name.
+    {
+        QuickEditorWindow window(store, original);
+        window.canvas()->document()->undoStack().push(new AddItemCommand(window.canvas()->document(), rectItem));
+        const QString chosen = dir.filePath(QStringLiteral("replacement.png"));
+        QSignalSpy removedSpy(&window, &QuickEditorWindow::originalRemoved);
+        window.setEditOriginalOverride(EditOriginalChoice{EditOriginalAction::ReplaceWithNew, chosen});
+        QVERIFY(window.save());
+        QVERIFY(!QFileInfo::exists(original));
+        QVERIFY(QFileInfo::exists(chosen));
+        QCOMPARE(removedSpy.count(), 1);
+        QCOMPARE(removedSpy.first().first().toString(), QFileInfo(original).absoluteFilePath());
+    }
+
+    // A capture handed off after Print treats the Print file as its original.
+    {
+        const QString printFile = dir.filePath(QStringLiteral("print.png"));
+        QVERIFY(makeSolidImage(QSize(40, 30), Qt::white).save(printFile, "PNG"));
+        auto doc = std::make_unique<AnnotationDocument>();
+        doc->replaceItemsRaw({rectItem});
+        QuickEditorWindow window(store, makeSolidImage(QSize(40, 30), Qt::white), 1.0, std::move(doc),
+                                 QStringLiteral("selection"));
+        window.setOriginalPath(printFile);
+        window.setEditOriginalOverride(EditOriginalChoice{EditOriginalAction::Overwrite, {}});
+        QVERIFY(window.save());
+        QCOMPARE(window.filePath(), QFileInfo(printFile).absoluteFilePath());
+        const QImage written(printFile);
+        bool marked = false;
+        for (int x = 0; x < written.width() && !marked; ++x) {
+            marked = written.pixelColor(x, 7) != QColor(Qt::white); // the rectangle's outline
+        }
+        QVERIFY(marked);
+    }
 }
 
 void QuickEditorTest::captureHandoffPreservesVectorDocument()

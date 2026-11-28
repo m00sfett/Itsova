@@ -29,6 +29,34 @@ void RecordingAudioSelection::toggle(RecordingAudioSource source)
     }
 }
 
+QStringList recordingAudioKeys(const RecordingAudioSelection &selection)
+{
+    QStringList keys;
+    if (selection.playback() == RecordingAudioSource::System) {
+        keys.append(QStringLiteral("system"));
+    } else if (selection.playback() == RecordingAudioSource::Application) {
+        keys.append(QStringLiteral("application"));
+    }
+    if (selection.microphone()) {
+        keys.append(QStringLiteral("microphone"));
+    }
+    return keys;
+}
+
+RecordingAudioSelection recordingAudioFromKeys(const QStringList &keys)
+{
+    RecordingAudioSelection selection;
+    if (keys.contains(QLatin1String("system"))) {
+        selection.toggle(RecordingAudioSource::System);
+    } else if (keys.contains(QLatin1String("application"))) {
+        selection.toggle(RecordingAudioSource::Application);
+    }
+    if (keys.contains(QLatin1String("microphone"))) {
+        selection.toggle(RecordingAudioSource::Microphone);
+    }
+    return selection;
+}
+
 bool RecordingAudioSelection::includes(RecordingAudioSource source) const
 {
     switch (source) {

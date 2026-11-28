@@ -558,7 +558,7 @@ void TargetsTest::printKeyFirstLaunchPrompt()
         TargetStore store;
         store.load(fresh);
         QVERIFY(!store.hasExistingConfig);
-        QVERIFY(!store.saveImmediatelyOnPrint);
+        QVERIFY(!store.privacyMode);
         QVERIFY(shouldPromptForPrintKey(fresh, store.hasExistingConfig));
 
         // Declining persists Claimed=false so the prompt does not reappear.

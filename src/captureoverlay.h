@@ -4,6 +4,7 @@
 #include "annotations/annotationdocument.h"
 #include "annotations/annotationitem.h"
 #include "captureservice.h"
+#include "editoriginaldialog.h"
 #include "selectionmodel.h"
 #include "targets.h"
 #include "windowlist.h"
@@ -220,6 +221,8 @@ public:
     void openSettings();
     // Escape, right click, Close: keeps the full screenshot (Print, prompting if redacted) or discards (Add Area).
     void close();
+    // Privacy Mode: a Print capture is held in memory and has not been saved, copied, pinned or exported (#166).
+    [[nodiscard]] bool holdsUnreleasedCapture() const { return unreleased_ && !finished_; }
 
     // Repaints every overlay and moves the bars.
     void changed();
@@ -254,7 +257,12 @@ private:
     QStringList write(const QList<QPair<QString, QImage>> &images, QStringList *errors);
     QStringList write(const QList<QPair<QString, QImage>> &images, QStringList *errors, const ExportOptions &options);
     QStringList writeOutputs(const QList<RenderedOutput> &outputs, QStringList *errors);
-    // Ends the session with these files; they replace the full screenshot.
+    // A parent for dialogs: the overlay under the pointer, else the first one.
+    [[nodiscard]] QWidget *dialogParent() const;
+    // Applies the original dialog's choice to the one written edit; returns its final path (#166).
+    [[nodiscard]] QString applyOriginalChoice(const QString &written);
+    // Ends the session with these files. The full screenshot stays unless the user chose
+    // otherwise in the original dialog (#166).
     void finishWith(const QStringList &paths, const QImage &clipboardImage, const QStringList &errors,
                     const QString &displayName, const QString &targetId = QString());
     void finish(const QString &title, const QStringList &paths, const QStringList &errors = {});
@@ -281,6 +289,8 @@ private:
     QString transientHint_;
     int hoveredSelectionId_ = 0;
     bool finished_ = false;
+    bool unreleased_ = false; // see holdsUnreleasedCapture()
+    std::optional<EditOriginalChoice> originalChoice_; // asked when an edit is saved over a Print file
     bool switching_ = false; // Live to Frozen: overlays hidden while the frames are taken
     QRect desktopBounds_;
     QList<ScreenInfo> screens_;

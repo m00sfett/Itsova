@@ -105,6 +105,23 @@ private Q_SLOTS:
         QVERIFY(audio.sources().isEmpty());
     }
 
+    // #166: the overlay's audio choice is stored and restored as the next default.
+    void recordingAudioKeysRoundTrip()
+    {
+        using Source = RecordingAudioSource;
+        QVERIFY(recordingAudioKeys({}).isEmpty());
+        QVERIFY(recordingAudioFromKeys({}).isEmpty());
+
+        RecordingAudioSelection audio;
+        audio.toggle(Source::Application);
+        audio.toggle(Source::Microphone);
+        QCOMPARE(recordingAudioKeys(audio), (QStringList{QStringLiteral("application"), QStringLiteral("microphone")}));
+        QCOMPARE(recordingAudioFromKeys(recordingAudioKeys(audio)).sources(), audio.sources());
+
+        QCOMPARE(recordingAudioFromKeys({QStringLiteral("system"), QStringLiteral("bogus")}).sources(),
+                 QList{Source::System});
+    }
+
     // #98: the tooltip always says how to stop.
     void stopHints()
     {

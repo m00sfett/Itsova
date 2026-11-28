@@ -77,6 +77,7 @@ CaptureSession::CaptureSession(App *app, Purpose purpose)
     , transientHintTimer_(new QTimer(this))
 {
     connect(app, &App::defaultRecordingTargetChanged, this, &CaptureSession::defaultRecordingTargetChanged);
+    recordingAudioSelection_ = app->store().recordingAudio; // the last choice stays the default (#166)
     transientHintTimer_->setSingleShot(true);
     transientHintTimer_->setInterval(2000); // feedback pills (#72, Q16)
     connect(transientHintTimer_, &QTimer::timeout, this, [this] {
@@ -276,9 +277,10 @@ void CaptureSession::savePrintImage()
         }
     }
 
-    // RAM-first default (#134): keep Print captures in memory until the user saves, copies, pins,
-    // or exports, unless immediate-save is explicitly enabled or Print runs without the overlay.
-    if (!shouldSavePrintImmediately(store().printOpensOverlay, forceShowOverlay_, store().saveImmediatelyOnPrint)) {
+    // Print saves immediately by default. Privacy Mode keeps the capture in memory until the user
+    // saves, copies, pins or exports it (#166).
+    if (!shouldSavePrintImmediately(store().printOpensOverlay, forceShowOverlay_, store().privacyMode)) {
+        unreleased_ = !textMode_;
         finishLatencyBenchIfDone();
         return;
     }
@@ -1225,6 +1227,19 @@ void CaptureSession::save(const QString &preferredConnector)
     if (annotationController_.isEditingText()) {
         annotationController_.requestCommitActiveText(false);
     }
+    // An edit saved after Print wrote the full screenshot asks what happens to that file (#166).
+    // With several selections there is no single edit to put in its place, so the file stays.
+    originalChoice_.reset();
+    if (purpose_ == Purpose::Print && !annotations_.isEmpty() && selections_.stack().size() <= 1
+        && !printPath().isEmpty()) {
+        const EditOriginalChoice choice =
+            askEditOriginal(dialogParent(), printPath(),
+                            suggestEditedPath(printPath(), canonicalExtension(store().exportOptions.format)));
+        if (choice.action == EditOriginalAction::Keep) {
+            return; // back to the overlay; nothing is saved
+        }
+        originalChoice_ = choice;
+    }
     if (selections_.isEmpty()) {
         if (purpose_ == Purpose::Print && !annotations_.isEmpty() && !screens_.isEmpty()) {
             const QList<QString> hit = annotatedConnectors(screens_, annotations_);
@@ -1831,6 +1846,8 @@ bool CaptureSession::recordingAudioAvailable() const
 void CaptureSession::toggleRecordingAudio(RecordingAudioSource source)
 {
     recordingAudioSelection_.toggle(recordingAudioAvailable() ? source : RecordingAudioSource::None);
+    store().recordingAudio = recordingAudioSelection_;
+    app_->saveSettings();
     changed();
 }
 
@@ -2018,19 +2035,54 @@ void CaptureSession::openSettings()
     }
 }
 
+QWidget *CaptureSession::dialogParent() const
+{
+    for (const QPointer<CaptureOverlay> &overlay : std::as_const(overlays_)) {
+        if (overlay && overlay->geometry().contains(QCursor::pos())) {
+            return overlay.data();
+        }
+    }
+    return overlays_.isEmpty() ? nullptr : overlays_.first().data();
+}
+
+QString CaptureSession::applyOriginalChoice(const QString &written)
+{
+    const EditOriginalChoice choice = *std::exchange(originalChoice_, std::nullopt);
+    const QString original = printPath();
+    const std::optional<ImageFormat> format = imageFormatFromPath(written);
+    if (original.isEmpty() || !format) {
+        return written;
+    }
+    QString target;
+    if (choice.action == EditOriginalAction::Overwrite) {
+        target = replaceImageExtension(original, *format);
+        if (target != original && QFileInfo::exists(target)) {
+            return written; // never replace a file other than the original
+        }
+        QFile::remove(original);
+    } else {
+        target = replaceImageExtension(choice.newPath, *format); // the name keeps the written format
+        if (QFileInfo::exists(target)) {
+            return written; // the chosen name was taken meanwhile: keep the generated name
+        }
+    }
+    if (!QFile::rename(written, target)) {
+        return written;
+    }
+    if (choice.action != EditOriginalAction::SaveNew) {
+        if (choice.action == EditOriginalAction::ReplaceWithNew) {
+            QFile::remove(original);
+        }
+        app_->forgetCapturePath(original);
+        printPath().clear();
+    }
+    return target;
+}
+
 void CaptureSession::close()
 {
     if (purpose_ == Purpose::Print && annotations_.hasRedactions() && !printPath().isEmpty() && !finished_) {
-        QWidget *parentWidget = nullptr;
-        for (const QPointer<CaptureOverlay> &overlay : std::as_const(overlays_)) {
-            if (overlay && overlay->geometry().contains(QCursor::pos())) {
-                parentWidget = overlay.data();
-                break;
-            }
-        }
-        if (!parentWidget && !overlays_.isEmpty()) {
-            parentWidget = overlays_.first().data();
-        }
+        QWidget *parentWidget = dialogParent();
         QMessageBox box(QMessageBox::Warning, tr("Unredacted Screenshot Exists"),
                         tr("The full screenshot saved when you pressed Print does not include your redactions."),
                         QMessageBox::NoButton, parentWidget);
@@ -2064,17 +2116,20 @@ void CaptureSession::close()
     finish({}, printPath().isEmpty() ? QStringList() : QStringList{printPath()});
 }
 
-void CaptureSession::finishWith(const QStringList &paths, const QImage &clipboardImage, const QStringList &errors,
+void CaptureSession::finishWith(const QStringList &writtenPaths, const QImage &clipboardImage, const QStringList &errors,
                                 const QString &displayName, const QString &targetId)
 {
-    if (paths.isEmpty()) {
+    if (writtenPaths.isEmpty()) {
+        originalChoice_.reset();
         finish({}, {}, errors);
         return;
     }
-    // The narrowed-down result replaces the full screenshot taken when Print was pressed.
-    if (!printPath().isEmpty() && !paths.contains(printPath())) {
-        QFile::remove(printPath());
-        printPath().clear();
+    QStringList paths = writtenPaths;
+    if (originalChoice_) {
+        if (paths.size() == 1) {
+            paths = {applyOriginalChoice(paths.first())};
+        }
+        originalChoice_.reset();
     }
     auto *mime = new QMimeData;
     if (!clipboardImage.isNull()) {
