@@ -55,6 +55,7 @@ QuickEditorWindow::QuickEditorWindow(TargetStore &store, const QString &filePath
     , store_(store)
     , exportOptions_(store.exportOptions)
     , filePath_(QFileInfo(filePath).absoluteFilePath())
+    , originalPath_(filePath_)
     , baseNameToken_(QFileInfo(filePath).completeBaseName())
     , ownedDoc_(std::make_unique<AnnotationDocument>())
 {
@@ -520,6 +521,16 @@ bool QuickEditorWindow::writeExistingOrChosenPath(const QString &targetPath, con
     return writeImageToFile(targetPath, exported, options, error);
 }
 
+void QuickEditorWindow::setOriginalPath(const QString &path)
+{
+    originalPath_ = path.isEmpty() ? QString() : QFileInfo(path).absoluteFilePath();
+}
+
+void QuickEditorWindow::setEditOriginalOverride(std::optional<EditOriginalChoice> choice)
+{
+    editOriginalOverride_ = std::move(choice);
+}
+
 bool QuickEditorWindow::save()
 {
     if (!valid_) {
@@ -529,10 +540,52 @@ bool QuickEditorWindow::save()
         canvas_->controller()->requestCommitActiveText(false);
     }
     QString error;
-    if (!filePath_.isEmpty()) {
-        if (!writeExistingOrChosenPath(filePath_, exportOptions_, &error)) {
-            QMessageBox::warning(this, tr("Save Failed"), tr("Could not save %1:\n%2").arg(filePath_, error));
+    QString target = filePath_;
+    QString removeAfterSave;
+    // The original stays by default; saving over it asks first (#166).
+    if (!originalPath_.isEmpty() && QFileInfo::exists(originalPath_)
+        && (filePath_.isEmpty() || filePath_ == originalPath_)) {
+        const EditOriginalChoice choice =
+            editOriginalOverride_ ? *editOriginalOverride_
+                                  : askEditOriginal(this, originalPath_,
+                                                    suggestEditedPath(originalPath_,
+                                                                      canonicalExtension(exportOptions_.format)));
+        switch (choice.action) {
+        case EditOriginalAction::Keep:
             return false;
+        case EditOriginalAction::Overwrite:
+            target = originalPath_;
+            break;
+        case EditOriginalAction::ReplaceWithNew:
+            removeAfterSave = originalPath_;
+            [[fallthrough]];
+        case EditOriginalAction::SaveNew:
+            target = choice.newPath;
+            if (QFileInfo::exists(target)) {
+                QMessageBox::warning(this, tr("Save Failed"),
+                                     tr("%1 already exists. Choose another name.").arg(QFileInfo(target).fileName()));
+                return false;
+            }
+            break;
+        }
+    }
+    if (!target.isEmpty()) {
+        ExportOptions options = exportOptions_;
+        if (const std::optional<ImageFormat> format = imageFormatFromPath(target);
+            format.has_value() && isImageFormatSupported(*format)) {
+            options.format = *format;
+        }
+        if (!writeExistingOrChosenPath(target, options, &error)) {
+            QMessageBox::warning(this, tr("Save Failed"), tr("Could not save %1:\n%2").arg(target, error));
+            return false;
+        }
+        exportOptions_ = options;
+        filePath_ = QFileInfo(target).absoluteFilePath();
+        originalPath_.clear();
+        isUnsavedCapture_ = false;
+        if (!removeAfterSave.isEmpty()) {
+            QFile::remove(removeAfterSave);
+            Q_EMIT originalRemoved(removeAfterSave);
         }
     } else {
         const OutputWriter writer(store_.effectiveCaptureDirectory(), store_.effectiveFilenameTemplate(),

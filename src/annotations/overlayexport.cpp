@@ -67,11 +67,6 @@ bool shouldSavePrintImmediately(bool printOpensOverlay, bool forceShowOverlay, b
     return !privacyMode;
 }
 
-bool shouldPurgeDeferredPrintOnEditorSave(const QString &deferredPrintPath, const QString &savedPath)
-{
-    return !deferredPrintPath.isEmpty() && savedPath != deferredPrintPath;
-}
-
 bool shouldBypassRawPrintFastPath(bool frozen, const QString &printPath, const AnnotationDocument &doc)
 {
     return frozen && !printPath.isEmpty() && doc.isEmpty();

@@ -1,5 +1,9 @@
 #pragma once
 
+#include <optional>
+
+#include "editoriginaldialog.h"
+
 #include "annotations/annotationcanvas.h"
 #include "annotations/annotationdocument.h"
 #include "annotations/annotationtoolbar.h"
@@ -51,6 +55,11 @@ public:
     [[nodiscard]] bool isCropStripVisible() const;
 
     void setCloseDecisionOverride(CloseDecision decision);
+    // The file this edit started from (#166). Saving over it asks what to do with it. Set by the
+    // file constructor; a capture handed off after Print sets the Print file.
+    void setOriginalPath(const QString &path);
+    // Tests answer the original dialog without showing it.
+    void setEditOriginalOverride(std::optional<EditOriginalChoice> choice);
 
 public Q_SLOTS:
     bool save();
@@ -60,6 +69,8 @@ public Q_SLOTS:
 
 Q_SIGNALS:
     void savedToFile(const QString &filePath, const QString &displayName);
+    // The user chose to delete the original after saving the edit under a new name (#166).
+    void originalRemoved(const QString &filePath);
     void settingsModified();
     // The user asked to pin the current (annotated) image to the screen.
     void pinRequested(const QImage &image);
@@ -85,6 +96,8 @@ private:
     TargetStore &store_;
     ExportOptions exportOptions_;
     QString filePath_;
+    QString originalPath_;
+    std::optional<EditOriginalChoice> editOriginalOverride_;
     QString baseNameToken_;
     QString loadError_;
     bool valid_ = false;

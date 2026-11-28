@@ -831,7 +831,7 @@ void App::forgetCapturePath(const QString &path)
     Q_EMIT targetsChanged();
 }
 
-QObject *App::openOverlay() const
+QObject *App::activeOverlay() const
 {
     if (session_) {
         return session_.data();
@@ -844,7 +844,7 @@ QObject *App::openOverlay() const
 
 bool App::deferWhileOverlayOpen(std::function<void()> show)
 {
-    QObject *overlay = openOverlay();
+    QObject *overlay = activeOverlay();
     if (!overlay) {
         return false;
     }
@@ -857,7 +857,7 @@ bool App::deferWhileOverlayOpen(std::function<void()> show)
 
 void App::flushPendingNotices()
 {
-    if (QObject *overlay = openOverlay()) {
+    if (QObject *overlay = activeOverlay()) {
         connect(overlay, &QObject::destroyed, this, &App::flushPendingNotices,
                 Qt::ConnectionType(Qt::QueuedConnection | Qt::UniqueConnection));
         return;
@@ -1380,15 +1380,19 @@ void App::openEditorFromCapture(const QImage &image, qreal scale, std::unique_pt
 void App::attachEditorWindow(QuickEditorWindow *window, const QString &deferredPrintPath, bool deferredClearClipboard)
 {
     window->setAttribute(Qt::WA_DeleteOnClose);
-    auto pendingPrint = std::make_shared<QString>(deferredPrintPath);
-    connect(window, &QuickEditorWindow::savedToFile, this,
-            [this, pendingPrint, deferredClearClipboard](const QString &savedPath, const QString &displayName) {
-                if (shouldPurgeDeferredPrintOnEditorSave(*pendingPrint, savedPath)) {
-                    const QString oldPrint = *pendingPrint;
-                    pendingPrint->clear();
-                    purgeUnredactedPrintFile(oldPrint, deferredClearClipboard);
-                    forgetCapturePath(oldPrint);
+    // The Print file stays unless the user picks it in the original dialog (#166).
+    if (!deferredPrintPath.isEmpty()) {
+        window->setOriginalPath(deferredPrintPath);
+    }
+    connect(window, &QuickEditorWindow::originalRemoved, this,
+            [this, deferredPrintPath, deferredClearClipboard](const QString &removedPath) {
+                if (removedPath == QFileInfo(deferredPrintPath).absoluteFilePath()) {
+                    purgeUnredactedPrintFile(removedPath, deferredClearClipboard);
                 }
+                forgetCapturePath(removedPath);
+            });
+    connect(window, &QuickEditorWindow::savedToFile, this,
+            [this](const QString &savedPath, const QString &displayName) {
                 recordCapture({savedPath}, displayName, QString(), QStringLiteral("editor"));
                 const std::optional<ImageFormat> fmt = imageFormatFromPath(savedPath);
                 runPostCaptureHook({}, displayName, {savedPath}, QDateTime::currentDateTime(),

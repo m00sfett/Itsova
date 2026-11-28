@@ -219,7 +219,7 @@ private:
     // True when nothing unreleased is held, or the user chose to discard it (#166).
     [[nodiscard]] bool confirmDiscardUnreleased();
     // The capture overlay, area selector or color picker on screen, if any.
-    [[nodiscard]] QObject *openOverlay() const;
+    [[nodiscard]] QObject *activeOverlay() const;
     // No notifications while an overlay is open (#166): queues show and returns true; the queue is
     // shown once the overlay is gone.
     bool deferWhileOverlayOpen(std::function<void()> show);

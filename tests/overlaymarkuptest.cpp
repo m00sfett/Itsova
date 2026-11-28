@@ -182,11 +182,6 @@ void OverlayMarkupTest::redactionPrintLeakGuards()
     // Without any overlay there is nothing to release from, so Print still saves.
     QVERIFY(shouldSavePrintImmediately(/*printOpensOverlay=*/false, /*forceShowOverlay=*/false,
                                        /*privacyMode=*/true));
-
-    // Deferred Ctrl+E cleanup (#134): only purge once saved to a different file.
-    QVERIFY(!shouldPurgeDeferredPrintOnEditorSave(QString(), QStringLiteral("/tmp/new.png")));
-    QVERIFY(!shouldPurgeDeferredPrintOnEditorSave(QStringLiteral("/tmp/a.png"), QStringLiteral("/tmp/a.png")));
-    QVERIFY(shouldPurgeDeferredPrintOnEditorSave(QStringLiteral("/tmp/a.png"), QStringLiteral("/tmp/b.png")));
 }
 
 void OverlayMarkupTest::rtlCaptureGeometryAndQuickEditorLayout()
