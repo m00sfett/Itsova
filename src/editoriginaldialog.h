@@ -26,8 +26,11 @@ struct EditOriginalChoice
 [[nodiscard]] QString suggestEditedPath(const QString &originalPath, const QString &extension);
 
 // Asks what to do with originalPath. "Save as new file" has the default focus; the name can be
-// changed and stays in the original's folder. Escape and closing keep everything.
+// changed and stays in the original's folder. Escape and closing keep everything. editRedacts:
+// the edit hides content, so the dialog warns that the original still shows it (#175).
 [[nodiscard]] EditOriginalChoice askEditOriginal(QWidget *parent, const QString &originalPath,
-                                                 const QString &suggestedPath);
+                                                 const QString &suggestedPath, bool editRedacts = false);
+// The warning the dialog shows for a redacting edit; empty otherwise.
+[[nodiscard]] QString editOriginalRedactionWarning(bool editRedacts);
 
 } // namespace itsova

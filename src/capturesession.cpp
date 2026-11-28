@@ -1238,7 +1238,8 @@ void CaptureSession::save(const QString &preferredConnector)
         && !printPath().isEmpty()) {
         const EditOriginalChoice choice =
             askEditOriginal(dialogParent(), printPath(),
-                            suggestEditedPath(printPath(), canonicalExtension(store().exportOptions.format)));
+                            suggestEditedPath(printPath(), canonicalExtension(store().exportOptions.format)),
+                            annotations_.hasRedactions());
         if (choice.action == EditOriginalAction::Keep) {
             return; // back to the overlay; nothing is saved
         }

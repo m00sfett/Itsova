@@ -1,5 +1,7 @@
 #include "editoriginaldialog.h"
 
+#include <KMessageWidget>
+
 #include <QCoreApplication>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -36,7 +38,15 @@ QString suggestEditedPath(const QString &originalPath, const QString &extension)
     return candidate;
 }
 
-EditOriginalChoice askEditOriginal(QWidget *parent, const QString &originalPath, const QString &suggestedPath)
+QString editOriginalRedactionWarning(bool editRedacts)
+{
+    return editRedacts ? EditOriginalText::tr("The original is not redacted: it still shows everything you covered. "
+                                              "Delete it unless you need it.")
+                       : QString();
+}
+
+EditOriginalChoice askEditOriginal(QWidget *parent, const QString &originalPath, const QString &suggestedPath,
+                                   bool editRedacts)
 {
     QDialog dialog(parent);
     dialog.setWindowTitle(EditOriginalText::tr("Save Edit"));
@@ -45,6 +55,13 @@ EditOriginalChoice askEditOriginal(QWidget *parent, const QString &originalPath,
                              &dialog);
     intro->setWordWrap(true);
     layout->addWidget(intro);
+    if (editRedacts) {
+        auto *warning = new KMessageWidget(editOriginalRedactionWarning(true), &dialog);
+        warning->setMessageType(KMessageWidget::Warning);
+        warning->setCloseButtonVisible(false);
+        warning->setWordWrap(true);
+        layout->addWidget(warning);
+    }
 
     auto *form = new QFormLayout;
     auto *name = new QLineEdit(QFileInfo(suggestedPath).fileName(), &dialog);

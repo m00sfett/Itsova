@@ -128,6 +128,9 @@ void QuickEditorTest::editOriginalChoices()
     QCOMPARE(suggestEditedPath(original, QStringLiteral("png")), dir.filePath(QStringLiteral("shot_edited.png")));
     QVERIFY(makeSolidImage(QSize(4, 3), Qt::white).save(dir.filePath(QStringLiteral("shot_edited.png")), "PNG"));
     QCOMPARE(suggestEditedPath(original, QStringLiteral("png")), dir.filePath(QStringLiteral("shot_edited-2.png")));
+    // #175: a redacting edit warns that the kept original is not redacted.
+    QVERIFY(editOriginalRedactionWarning(false).isEmpty());
+    QVERIFY(editOriginalRedactionWarning(true).contains(QStringLiteral("not redacted")));
 
     AnnotationItem rectItem;
     rectItem.kind = ItemKind::Rectangle;
