@@ -1985,6 +1985,17 @@ QWidget *SettingsWindow::createGeneralPage()
         }
     });
 
+    openWidgetAfterOverlay_ = new QCheckBox(tr("Open the Itsova widget when the overlay closes"), page);
+    openWidgetAfterOverlay_->setToolTip(tr("Shows the new capture in the widget's recent captures. Only with the "
+                                           "Itsova widget in the panel."));
+    form->addRow(QString(), openWidgetAfterOverlay_);
+    connect(openWidgetAfterOverlay_, &QCheckBox::toggled, this, [this](bool on) {
+        if (!updating_) {
+            app_->store().openWidgetAfterOverlay = on;
+            app_->storeChanged();
+        }
+    });
+
     overlayStart_ = new QComboBox(page);
     overlayStart_->addItem(tr("Last used"), int(TargetStore::OverlayStart::LastUsed));
     overlayStart_->addItem(tr("Frozen"), int(TargetStore::OverlayStart::Frozen));
@@ -2477,6 +2488,7 @@ void SettingsWindow::refreshStorage()
     usePrintKey_->setChecked(store.usePrintKey);
     printOpensOverlay_->setChecked(store.printOpensOverlay);
     privacyMode_->setChecked(store.privacyMode);
+    openWidgetAfterOverlay_->setChecked(store.openWidgetAfterOverlay);
     privacyMode_->setEnabled(store.printOpensOverlay);
     overlayStart_->setCurrentIndex(overlayStart_->findData(int(store.overlayStart)));
     resetPanelPosition_->setEnabled(!store.overlayPanelPositions.isEmpty());

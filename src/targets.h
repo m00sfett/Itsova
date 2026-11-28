@@ -196,6 +196,7 @@ public:
     // Privacy Mode (#166): Print keeps the capture in memory until the user saves, copies, pins or
     // exports it. Off: every Print press writes the full screenshot immediately.
     bool privacyMode = false;
+    bool openWidgetAfterOverlay = true; // #167: the Plasma widget opens when the Print overlay closes
     enum class OverlayStart { LastUsed, Frozen, Live };
     OverlayStart overlayStart = OverlayStart::LastUsed;
     bool lastOverlayFrozen = true; // the mode the overlay was in when it was last used

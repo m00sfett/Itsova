@@ -43,6 +43,7 @@ ControlService::ControlService(App *app)
     connect(app_, &App::intervalsChanged, this, &ControlService::IntervalsChanged);
     connect(app_->shortcuts(), &ShortcutManager::shortcutChanged, this, &ControlService::Changed);
     connect(app_, &App::captured, this, &ControlService::Captured);
+    connect(app_, &App::showWidgetRequested, this, &ControlService::ShowWidget);
     connect(app_, &App::historyChanged, this, &ControlService::HistoryChanged);
     connect(app_, &App::recordingChanged, this, &ControlService::RecordingChanged);
 

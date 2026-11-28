@@ -4,9 +4,5 @@
       xsi:schemaLocation="http://www.kde.org/standards/kcfg/1.0 http://www.kde.org/standards/kcfg/1.0/kcfg.xsd">
   <kcfgfile name=""/>
   <group name="General">
-    <entry name="recentExpanded" type="Bool">
-      <label>Whether the Recent captures section is expanded</label>
-      <default>true</default>
-    </entry>
   </group>
 </kcfg>

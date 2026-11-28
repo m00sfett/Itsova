@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Video quality tiers Low, Standard and High under Settings → Storage and in the recording overlay. Standard keeps the previous encoder settings; GIF has no tier. The letterbox re-encode follows the chosen tier (#153).
 - An optional separate video folder under Settings → Storage. Empty keeps recording into the screenshot folder (#153).
 - `itsova record [--delay N] [--quality low|standard|high] <target>` and `itsova record --stop`, and the D-Bus method `StartRecordingWithQuality`, start a recording with a quality for that recording only (#153).
+- The Plasma widget opens by itself when the Print overlay closes, showing the new capture; *Settings → General* turns this off (#167).
 - `Ctrl+Print` repeats the last screenshot with the same target and format, and `Ctrl+Shift+Print` repeats the last recording with the same target, format, quality, audio and cursor setting; a second press stops it. Without a last capture, the overlay opens in the matching mode. A target that is gone gives a persistent error instead of another target (#168).
 
 ### Changed
@@ -28,9 +29,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Print saves the full screenshot immediately again, also while the overlay opens. This replaces the RAM-first default from 0.12.0 and the *Save full screenshot immediately on Print* switch. Saving a selection in the overlay keeps the Print screenshot (#166).
 - The overlay keeps your last audio choice as the default for the next recording instead of starting silent each time. Audio stays off on a fresh install (#166).
 - Notifications wait until the overlay is closed. Capture, hook, settings and interrupted-recording errors stay on screen until you dismiss them (#166).
+- The Plasma widget is redesigned: *Groups*, *Areas* and *Screens* open scrollable target menus instead of one long list; Settings and Stop are header icons; Delay, Record, Pick Color and Add Area form a small toolbar; the bottom buttons have short labels with tooltips; the recent captures fill the popup as a grid of up to 16 tiles that shrinks to one row and scrolls (#167).
 
 ### Removed
 
+- Renaming, deleting, editing and starting intervals from the widget's target list; these stay in Settings, the overlay, shortcuts and the CLI (#167).
 - The pinned default recording target and its pin buttons in the record menus. Repeating the last recording takes its place (#168).
 
 ### Fixed

@@ -92,6 +92,8 @@ Q_SIGNALS:
     Q_SCRIPTABLE void HistoryChanged();
     Q_SCRIPTABLE void Captured(bool success);
     Q_SCRIPTABLE void RecordingChanged();
+    // The Print overlay closed and the widget should open (#167, setting "open widget after overlay").
+    Q_SCRIPTABLE void ShowWidget();
     void widgetActiveChanged(bool active);
 
 private:

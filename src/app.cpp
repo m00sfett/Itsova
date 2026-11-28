@@ -637,6 +637,14 @@ void App::startPrintNow(std::optional<bool> forcedFrozen, bool forceOverlay)
     session->setForceShowOverlay(forceOverlay);
     session_ = session;
     connect(session, &CaptureSession::finished, session, &QObject::deleteLater);
+    // Each Print yields a new image, so the widget opens with it once the overlay is gone (#167).
+    // The popup waits until the overlay windows are gone and the focus has settled; opened at once
+    // it would close again on that focus change.
+    connect(session, &QObject::destroyed, this, [this] {
+        if (store_.openWidgetAfterOverlay) {
+            QTimer::singleShot(500, this, [this] { Q_EMIT showWidgetRequested(); });
+        }
+    });
     startWithPinsHidden(session, [session] { session->start(); }, true);
 }
 
