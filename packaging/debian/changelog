@@ -1,4 +1,4 @@
-itsova (0.13.4) UNRELEASED; urgency=medium
+itsova (0.13.5) UNRELEASED; urgency=medium
 
   * Preserve recording timing when finalizing video and audio.
   * Add opt-in recording from the default system output or microphone.
@@ -13,6 +13,7 @@ itsova (0.13.4) UNRELEASED; urgency=medium
   * Repeat the last screenshot or recording with default shortcuts.
   * Redesign the Plasma widget around target menus and a recent-captures grid.
   * Add CLI and D-Bus access to repeat, pause and recording state.
+  * Fix recording file modes and warn about unredacted originals.
 
  -- Itsova contributors <m00sfett@users.noreply.github.com>  Sat, 28 Nov 2026 22:20:00 +0100
 
