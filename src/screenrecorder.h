@@ -47,7 +47,9 @@ public:
         RecordingFormat format = RecordingFormat::Mp4;
         int frameRate = 30;
         bool includeCursor = true;
-        QString path; // the file to write
+        QString path; // the final file; the encoder writes to a hidden file beside it until the end (#153)
+        RecordingQuality quality = RecordingQuality::Standard; // ignored for GIF
+        QString pendingRegistry; // see pendingRecordingsFilePath(); empty: no crash registry
         QString metadata; // #103: written into the file when it is finalized
         RecordingAudioSelection audio;
         QString microphoneDevice; // exact PulseAudio source name or empty for the system default
@@ -71,7 +73,7 @@ public:
     [[nodiscard]] bool isBusy() const { return state_ != State::Idle; }
     [[nodiscard]] qint64 elapsedMs() const;
     [[nodiscard]] const RecordingTarget &target() const { return target_; }
-    [[nodiscard]] QString path() const { return options_.path; }
+    [[nodiscard]] QString path() const { return options_.path; } // the final name, also while recording
 
 Q_SIGNALS:
     void stateChanged(itsova::ScreenRecorder::State state);
@@ -92,10 +94,15 @@ private:
     void cleanUp();
     void finalizeFile();
     void pollWindowSize();
+    // Deletes the hidden file and its registry entry (errors, nothing recorded).
+    void discardTemporary();
+    // Renames the hidden file to the final name, resolving a taken name now. Empty on failure.
+    [[nodiscard]] QString publishTemporary(QString *error);
 
     State state_ = State::Idle;
     RecordingTarget target_;
     Options options_;
+    QString encoderPath_; // the hidden file the encoder and finalizer work on
     std::unique_ptr<ScreencastManager> manager_;
     std::unique_ptr<ScreencastStream> stream_;
     std::unique_ptr<PipeWireRecord> encoder_;

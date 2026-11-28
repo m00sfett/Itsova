@@ -452,6 +452,7 @@ void CaptureOverlay::rebuildMainRow(const QString &state)
     saveButton_ = nullptr;
     delayButton_ = nullptr;
     audioButton_ = nullptr;
+    qualityButton_ = nullptr;
 
     const auto add = [this](const QString &icon, const QString &title, const QString &shortcut,
                             const std::function<void()> &action) {
@@ -476,6 +477,11 @@ void CaptureOverlay::rebuildMainRow(const QString &state)
             audioButton_ = drawer(Drawer::Audio, recordingAudioIcon(AudioSource::None), tr("Recording audio"), {});
         }
     };
+    const auto quality = [&] {
+        if (session_->recordingQualityAvailable()) {
+            qualityButton_ = drawer(Drawer::Quality, QStringLiteral("video-x-generic"), tr("Video quality"), {});
+        }
+    };
     // Every tool letter opens Markup; listed one by one, never abbreviated.
     const QString toolKeys = QStringLiteral("V A R E B M T N X S");
 
@@ -497,6 +503,7 @@ void CaptureOverlay::rebuildMainRow(const QString &state)
         PanelButton *record = add(QStringLiteral("media-record"), tr("Record"), QStringLiteral("Enter"),
                                   [this] { session_->recordSelection(); });
         audio();
+        quality();
         record->setPrimary(true);
         // #124: the drawn rectangle as the default of the recording shortcut.
         PanelButton *pin = add(QStringLiteral("pin"), session_->defaultRecordingTip(), QStringLiteral("P"),
@@ -552,6 +559,7 @@ void CaptureOverlay::rebuildMainRow(const QString &state)
     panel_->addGroupGap();
     if (record) {
         audio();
+        quality();
         delayButton_ = drawer(Drawer::Delay, QStringLiteral("chronometer"), tr("Delay"), QStringLiteral("D"));
         panel_->addGroupGap();
         close();
@@ -604,6 +612,8 @@ QWidget *CaptureOverlay::buildDrawer(CaptureSession::PanelDrawer drawer)
         return buildDelayRow();
     case Drawer::Audio:
         return buildAudioRow();
+    case Drawer::Quality:
+        return buildQualityRow();
     case Drawer::Markup:
         return buildMarkupDrawer();
     case Drawer::More:
@@ -1076,6 +1086,23 @@ QWidget *CaptureOverlay::buildAudioRow()
     return content;
 }
 
+QWidget *CaptureOverlay::buildQualityRow()
+{
+    QList<QWidget *> buttons;
+    const RecordingQuality current = session_->recordingQuality();
+    for (const RecordingQuality tier : allRecordingQualities()) {
+        auto *button = new PanelButton(QString(), tr("%1 quality").arg(recordingQualityLabel(tier)), QString(), nullptr);
+        button->setGlyphText(recordingQualityLabel(tier));
+        button->setActive(tier == current);
+        connect(button, &QAbstractButton::clicked, this, [this, tier] {
+            session_->setRecordingQuality(tier);
+            session_->setPanelDrawer(CaptureSession::PanelDrawer::None);
+        });
+        buttons.append(button);
+    }
+    return buttonRow(buttons);
+}
+
 QWidget *CaptureOverlay::buildMoreRow()
 {
     using Drawer = CaptureSession::PanelDrawer;
@@ -1357,6 +1384,11 @@ void CaptureOverlay::refreshPanel()
         audioButton_->setBadge(twoTracks ? tr("2") : QString());
         audioButton_->setTitle(title);
         audioButton_->setAccessibleDescription(tr("Recording audio: %1").arg(recordingAudioSelectionLabel(selection)));
+    }
+    if (qualityButton_) {
+        const QString label = recordingQualityLabel(session_->recordingQuality());
+        qualityButton_->setTitle(tr("Video quality: %1").arg(label));
+        qualityButton_->setAccessibleDescription(tr("Video quality: %1").arg(label));
     }
     if (drawer == Drawer::Audio) {
         for (qsizetype i = 0; i < audioOptions_.size(); ++i) {

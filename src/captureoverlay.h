@@ -130,7 +130,7 @@ public:
 
     // The one panel of the session (#69). It shows on one monitor: where the pointer is while
     // nothing is selected, then where the selection is; a monitor the user dragged it to wins.
-    enum class PanelDrawer { None, Window, Areas, Delay, Markup, More, SaveArea, Help, Record, Monitors, Audio };
+    enum class PanelDrawer { None, Window, Areas, Delay, Markup, More, SaveArea, Help, Record, Monitors, Audio, Quality };
     [[nodiscard]] PanelDrawer panelDrawer() const;
     void setPanelDrawer(PanelDrawer drawer);
     // A second click on the button of the open drawer closes it.
@@ -191,6 +191,10 @@ public:
     [[nodiscard]] bool recordingAudioAvailable() const;
     [[nodiscard]] RecordingAudioSelection recordingAudioSelection() const { return recordingAudioSelection_; }
     void toggleRecordingAudio(RecordingAudioSource source);
+    // Video quality tier (#153): the stored default, changed from the recording overlay; none for GIF.
+    [[nodiscard]] bool recordingQualityAvailable() const;
+    [[nodiscard]] RecordingQuality recordingQuality() const;
+    void setRecordingQuality(RecordingQuality quality);
     // Closes the overlay and records targetId (see App::startRecording) once it is gone, after the
     // delay chosen in the panel.
     void record(const QString &targetId);
@@ -361,6 +365,7 @@ private:
     [[nodiscard]] QWidget *buildAreaList();
     [[nodiscard]] QWidget *buildDelayRow();
     [[nodiscard]] QWidget *buildAudioRow();
+    [[nodiscard]] QWidget *buildQualityRow();
     [[nodiscard]] QWidget *buildMarkupDrawer();
     [[nodiscard]] QWidget *buildMoreRow();
     [[nodiscard]] QWidget *buildAreaForm();
@@ -416,6 +421,7 @@ private:
     QPointer<PanelButton> saveButton_;
     QPointer<PanelButton> delayButton_;
     QPointer<PanelButton> audioButton_;
+    QPointer<PanelButton> qualityButton_;
     QList<QPointer<PanelButton>> audioOptions_;
     bool panelDragging_ = false;
     QPoint panelGrabOffset_;

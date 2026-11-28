@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(itsova VERSION 0.13.0 LANGUAGES C CXX)
+project(itsova VERSION 0.13.1 LANGUAGES C CXX)
 
 set(ITSOVA_PRERELEASE "" CACHE STRING "Optional prerelease label without leading hyphen (e.g. beta.1)")
 if(NOT ITSOVA_PRERELEASE AND EXISTS "${CMAKE_SOURCE_DIR}/.git")
@@ -386,6 +386,7 @@ if(BUILD_TESTING)
         itsova_nested_test(replay)
         itsova_nested_test(tray-visibility OPTIONS --apps kcalc --rc "[General]\\nTrayIcon=recording")
         itsova_nested_test(record-default OPTIONS --apps kcalc)
+        itsova_nested_test(record-quality OPTIONS --rc "[Recording]\\nDirectory[$e]=$HOME/Videos/itsova")
     endif()
 
     # Opt-in check that translated panel button titles fit (#73); never run by CTest.

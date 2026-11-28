@@ -1,6 +1,7 @@
 #pragma once
 
 #include "recordingaudio.h"
+#include "recordingplan.h"
 
 #include <QList>
 #include <QObject>
@@ -50,7 +51,8 @@ struct TailFix
 // ratio diverged from canvasSize (#127). Returns empty when no letterboxing is needed.
 [[nodiscard]] QString letterboxFilterGraph(const QSize &canvasSize, const QList<WindowResizeSample> &samples);
 [[nodiscard]] QStringList letterboxArguments(const QString &input, const QString &output, const QString &filterGraph,
-                                             const QString &metadata);
+                                             const QString &metadata,
+                                             RecordingQuality quality = RecordingQuality::Standard);
 
 class RecordingFinalizer : public QObject
 {
@@ -63,6 +65,8 @@ public:
     // Holds sparse video through the recording end and adds audio on the edited video clock.
     // Runs asynchronously; emits done exactly once. Without ffmpeg/ffprobe the file stays as it is.
     // metadata (#103) is written into the file in the same pass; it alone is reason for a pass.
+    // The tier used when the video has to be re-encoded (#153).
+    void setQuality(RecordingQuality quality) { quality_ = quality; }
     void finalize(const QString &path, qint64 targetDurationMs, const QList<RecordingPause> &pauses = {},
                   const QString &metadata = QString(), const QList<WindowResizeSample> &resizeSamples = {},
                   const QList<RecordingAudioTrack> &audioTracks = {});
@@ -72,6 +76,7 @@ Q_SIGNALS:
     void done(bool extended, const QString &note);
 
 private:
+    RecordingQuality quality_ = RecordingQuality::Standard;
     void probePackets(bool letterboxed, const QString &note = {});
     void runFix(const TailFix &fix, bool letterboxed, const QString &note);
     void probeSizeAndLetterbox(bool alreadyExtended, const QString &priorNote);

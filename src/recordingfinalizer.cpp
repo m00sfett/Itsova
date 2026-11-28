@@ -292,7 +292,7 @@ QString letterboxFilterGraph(const QSize &canvasSize, const QList<WindowResizeSa
 }
 
 QStringList letterboxArguments(const QString &input, const QString &output, const QString &filterGraph,
-                               const QString &metadata)
+                               const QString &metadata, RecordingQuality quality)
 {
     QStringList args{QStringLiteral("-v"), QStringLiteral("error"), QStringLiteral("-y"), QStringLiteral("-i"), input,
                      QStringLiteral("-filter_complex"), filterGraph, QStringLiteral("-map"), QStringLiteral("[outv]"),
@@ -304,10 +304,12 @@ QStringList letterboxArguments(const QString &input, const QString &output, cons
     }
     if (ext == QLatin1String("webm")) {
         args << QStringLiteral("-c:v") << QStringLiteral("libvpx-vp9") << QStringLiteral("-b:v") << QStringLiteral("0")
-             << QStringLiteral("-crf") << QStringLiteral("30");
+             << QStringLiteral("-crf")
+             << QString::number(recordingLetterboxCrf(RecordingFormat::WebM, quality));
     } else if (ext != QLatin1String("gif")) {
         args << QStringLiteral("-c:v") << QStringLiteral("libx264") << QStringLiteral("-preset")
-             << QStringLiteral("veryfast") << QStringLiteral("-crf") << QStringLiteral("20")
+             << QStringLiteral("veryfast") << QStringLiteral("-crf")
+             << QString::number(recordingLetterboxCrf(RecordingFormat::Mp4, quality))
              << QStringLiteral("-pix_fmt") << QStringLiteral("yuv420p") << QStringLiteral("-bf") << QStringLiteral("0");
     }
     args += recordingMetadataArguments(output, metadata);
@@ -432,7 +434,7 @@ void RecordingFinalizer::runLetterbox(const QString &filterGraph, bool alreadyEx
         muxAudio(alreadyExtended, priorNote);
         return;
     }
-    startProcess(QStringLiteral("ffmpeg"), letterboxArguments(path_, temporary_, filterGraph, metadata_),
+    startProcess(QStringLiteral("ffmpeg"), letterboxArguments(path_, temporary_, filterGraph, metadata_, quality_),
                  [this, alreadyExtended, priorNote](bool success, const QByteArray &) {
                      if (!replaceWithTemporary(success)) {
                          muxAudio(alreadyExtended, priorNote);

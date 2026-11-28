@@ -8,6 +8,7 @@
 #include <QSignalSpy>
 #include <QStandardPaths>
 #include <QTemporaryDir>
+#include <QTemporaryFile>
 #include <QTest>
 #include <QtEndian>
 
@@ -103,6 +104,64 @@ private Q_SLOTS:
         audio.toggle(Source::None);
         QVERIFY(audio.includes(Source::None));
         QVERIFY(audio.sources().isEmpty());
+    }
+
+    // #153: quality tiers, the hidden file name and the crash registry.
+    void recordingQualityTiers()
+    {
+        QCOMPARE(recordingQualityFromKey(QStringLiteral(" HIGH ")), std::optional(RecordingQuality::High));
+        QVERIFY(!recordingQualityFromKey(QStringLiteral("ultra")));
+        for (const RecordingQuality tier : allRecordingQualities()) {
+            QCOMPARE(recordingQualityFromKey(recordingQualityKey(tier)), std::optional(tier));
+        }
+        QVERIFY(!recordingEncoderQuality(RecordingQuality::Standard)); // today's encoder default
+        QVERIFY(*recordingEncoderQuality(RecordingQuality::Low) < *recordingEncoderQuality(RecordingQuality::High));
+        QCOMPARE(recordingLetterboxCrf(RecordingFormat::Mp4, RecordingQuality::Standard), 20);
+        QCOMPARE(recordingLetterboxCrf(RecordingFormat::WebM, RecordingQuality::Standard), 30);
+        QVERIFY(recordingLetterboxCrf(RecordingFormat::Mp4, RecordingQuality::High)
+                < recordingLetterboxCrf(RecordingFormat::Mp4, RecordingQuality::Low));
+        QVERIFY(!recordingFormatHasQuality(RecordingFormat::Gif));
+        QVERIFY(letterboxArguments(QStringLiteral("in.mp4"), QStringLiteral("out.mp4"), QStringLiteral("g"), {},
+                                   RecordingQuality::High)
+                    .join(QLatin1Char(' '))
+                    .contains(QStringLiteral("-crf 16")));
+    }
+
+    void recordingTemporaryFile()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString pattern = recordingTemporaryTemplate(dir.path(), QDateTime(QDate(2026, 11, 28), QTime(9, 5, 7)),
+                                                           RecordingFormat::WebM);
+        QCOMPARE(QFileInfo(pattern).fileName(), QStringLiteral(".itsova-rec-20261128_090507-XXXXXX.webm"));
+        // Qt replaces the placeholder in the middle of the name (#153).
+        QTemporaryFile file(pattern);
+        file.setAutoRemove(true);
+        QVERIFY(file.open());
+        const QString name = QFileInfo(file.fileName()).fileName();
+        QVERIFY2(name.startsWith(QStringLiteral(".itsova-rec-20261128_090507-")), qPrintable(name));
+        QVERIFY2(name.endsWith(QStringLiteral(".webm")), qPrintable(name));
+        QVERIFY(!name.contains(QStringLiteral("XXXXXX")));
+    }
+
+    void pendingRecordingRegistry()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString registry = dir.filePath(QStringLiteral("state/pending.json"));
+        QVERIFY(readPendingRecordings(registry).isEmpty());
+        QVERIFY(addPendingRecording(registry, {QStringLiteral("/v/.a"), QStringLiteral("/v/a.mp4")}));
+        QVERIFY(addPendingRecording(registry, {QStringLiteral("/v/.b"), QStringLiteral("/v/b.mp4")}));
+        QCOMPARE(readPendingRecordings(registry).size(), 2);
+        QCOMPARE(QFileInfo(registry).permissions() & (QFileDevice::ReadOther | QFileDevice::ReadGroup),
+                 QFileDevice::Permissions());
+        QVERIFY(removePendingRecording(registry, QStringLiteral("/v/.a")));
+        const QList<PendingRecording> left = readPendingRecordings(registry);
+        QCOMPARE(left.size(), 1);
+        QCOMPARE(left.first().finalPath, QStringLiteral("/v/b.mp4"));
+        QVERIFY(removePendingRecording(registry, QStringLiteral("/v/.b")));
+        QVERIFY(!QFileInfo::exists(registry)); // nothing pending: no file
+        QVERIFY(addPendingRecording(QString(), {QStringLiteral("x"), QStringLiteral("y")})); // no registry: no-op
     }
 
     // #166: the overlay's audio choice is stored and restored as the next default.

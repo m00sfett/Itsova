@@ -215,6 +215,8 @@ public:
     QString recordingMicrophoneDevice; // empty: use the system default
     // The overlay's last audio choice, kept as the default for the next recording (#166).
     RecordingAudioSelection recordingAudio;
+    RecordingQuality recordingQuality = RecordingQuality::Standard; // #153, settings and overlay
+    QString recordingDirectory; // #153: empty records into the capture folder
     bool recordingCursor = true;
     // What the start/stop shortcut records (#124), pinned in the overlay; empty: ask in the overlay.
     // Taken once from the old [Recording] LastTarget.
@@ -244,6 +246,7 @@ public:
     [[nodiscard]] static QString defaultCaptureDirectory();
     [[nodiscard]] static QString defaultFilenameTemplate();
     [[nodiscard]] QString effectiveCaptureDirectory() const;
+    [[nodiscard]] QString effectiveRecordingDirectory() const; // recordingDirectory or the capture folder
     [[nodiscard]] QString effectiveFilenameTemplate() const;
     [[nodiscard]] ExportOverride targetExportOverride(const QString &targetId) const;
     void setTargetExportOverride(const QString &targetId, const ExportOverride &overrideValue);

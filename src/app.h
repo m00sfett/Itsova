@@ -166,7 +166,9 @@ public:
     // Screen recording (#30). targetId: "screen:<connector>", "all", an area id,
     // "window:<uuid>" or "region:x,y,w,h". Starts after delaySeconds (0: at once) and remembers
     // the target for the start/stop shortcut. Returns an error message, or an empty string.
-    QString startRecording(const QString &targetId, int delaySeconds = 0, RecordingAudioSelection audio = {});
+    // quality overrides the stored tier for this recording only (CLI, D-Bus; #153).
+    QString startRecording(const QString &targetId, int delaySeconds = 0, RecordingAudioSelection audio = {},
+                           std::optional<RecordingQuality> quality = std::nullopt);
     [[nodiscard]] bool recordingAudioAvailable() const;
     void stopRecording(const QString &origin);
     // `itsova --verbose` adds debug logging on top of the setting (#92).
@@ -212,6 +214,7 @@ private:
     void migrateLegacyIds();
     void claimPrintKey();
     void promptPrintKeyOnFirstLaunch();
+    void offerLeftoverRecordings();
     void applyAutostart();
     void attachEditorWindow(QuickEditorWindow *window, const QString &deferredPrintPath = QString(),
                             bool deferredClearClipboard = false);
@@ -261,6 +264,7 @@ private:
     QSet<QString> thumbnailsPending_;
     QTimer *historyChangedTimer_ = nullptr;
     QList<std::function<void()>> pendingNotices_;
+    std::optional<RecordingQuality> nextRecordingQuality_; // see startRecording()
     QStringList lastPaths_;
     QString lastCaptureTargetId_;
     QString lastCaptureDisplayName_;

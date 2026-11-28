@@ -7,6 +7,8 @@
 #include <QPair>
 #include <QRect>
 #include <QString>
+
+#include <optional>
 #include <QStringList>
 
 namespace itsova
@@ -26,6 +28,18 @@ enum class RecordingFormat { Mp4, Gif, WebM };
 [[nodiscard]] RecordingFormat recordingFormatFromKey(const QString &key); // unknown keys: Mp4
 [[nodiscard]] QString recordingExtension(RecordingFormat format);
 [[nodiscard]] QList<RecordingFormat> allRecordingFormats();
+
+// Video quality tiers (#153). Standard keeps the encoder defaults; GIF has no tier.
+enum class RecordingQuality { Low, Standard, High };
+[[nodiscard]] QString recordingQualityKey(RecordingQuality quality); // "low", "standard", "high"
+[[nodiscard]] std::optional<RecordingQuality> recordingQualityFromKey(const QString &key);
+[[nodiscard]] QString recordingQualityLabel(RecordingQuality quality);
+[[nodiscard]] QList<RecordingQuality> allRecordingQualities();
+[[nodiscard]] bool recordingFormatHasQuality(RecordingFormat format); // false for GIF
+// KPipeWire's 0-100 quality for the tier; empty: leave the encoder default.
+[[nodiscard]] std::optional<quint8> recordingEncoderQuality(RecordingQuality quality);
+// CRF of the finalizer's re-encode (letterbox) for MP4 (H.264) and WebM (VP9).
+[[nodiscard]] int recordingLetterboxCrf(RecordingFormat format, RecordingQuality quality);
 
 // GIF files grow fast with the frame rate, so GIF recordings keep at most this many frames per second.
 constexpr int maxGifFrameRate = 15;
@@ -96,6 +110,23 @@ struct RecordingHintPlacement
 
 // directory/fileName, or directory/name-2.ext, -3, … when the name is taken.
 [[nodiscard]] QString uniqueRecordingPath(const QString &directory, const QString &fileName);
+
+// The hidden file a running recording is written to (#153), as a QTemporaryFile template:
+// directory/.itsova-rec-<yyyyMMdd>_<HHmmss>-XXXXXX.<ext>.
+[[nodiscard]] QString recordingTemporaryTemplate(const QString &directory, const QDateTime &timestamp,
+                                                 RecordingFormat format);
+
+// Recordings whose hidden file was left behind by a crash (#153). The registry is a small JSON
+// file; each entry names the hidden file and the name it was meant to get.
+struct PendingRecording
+{
+    QString temporaryPath;
+    QString finalPath;
+};
+[[nodiscard]] QString pendingRecordingsFilePath(); // in the user's state folder
+bool addPendingRecording(const QString &registry, const PendingRecording &recording);
+bool removePendingRecording(const QString &registry, const QString &temporaryPath);
+[[nodiscard]] QList<PendingRecording> readPendingRecordings(const QString &registry);
 
 // Pause-aware stopwatch for the elapsed recording time.
 class RecordingClock

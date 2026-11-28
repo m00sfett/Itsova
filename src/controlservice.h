@@ -70,6 +70,9 @@ public Q_SLOTS:
     // Screen recording (#30). targetId as in App::startRecording; an empty id records the last
     // target again or opens the overlay to choose one. Returns an error message or "".
     Q_SCRIPTABLE QString StartRecording(const QString &targetId, int delaySeconds);
+    // Like StartRecording with a quality tier for this recording: "low", "standard", "high", or
+    // "" for the stored default (#153). targetId must not be empty.
+    Q_SCRIPTABLE QString StartRecordingWithQuality(const QString &targetId, int delaySeconds, const QString &quality);
     Q_SCRIPTABLE void StopRecording();
     // Opens the overlay with the Record drawer, to choose what to record (the widget's button).
     Q_SCRIPTABLE void OpenRecordOverlay();
