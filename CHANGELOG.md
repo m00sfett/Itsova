@@ -39,6 +39,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Recordings are created with mode 0644 like screenshots, not 0600 (#176).
+- Saving a redacting edit warns in the original dialog that the kept original is not redacted (#175).
 - Preserve recording timing through pause, resume, and window resizing. The recording finalizer can attach separate audio tracks on the same timeline and excludes samples from paused intervals (#154).
 
 ## [0.12.0-beta.1] - 2026-11-27

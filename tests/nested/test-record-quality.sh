@@ -19,7 +19,9 @@ for tier in low standard high; do
     left=$(ls -A "$videos" | grep -c '^\.itsova-rec-' || true)
     [[ "$left" == 0 ]] || fail "$tier: hidden file left behind: $(ls -A "$videos")"
     [[ ! -e "$home/.local/state/itsova/pending-recordings.json" ]] || fail "$tier: registry entry left behind"
-    echo "$tier: $(ls -l "$videos" | tail -n +2 | wc -l) file(s), newest $(ls -t "$videos" | head -1)"
+    newest="$videos/$(ls -t "$videos" | head -1)"
+    [[ "$(stat -c %a "$newest")" == 644 ]] || fail "$tier: recording mode is $(stat -c %a "$newest"), not 644 (#176)"
+    echo "$tier: $(ls -l "$videos" | tail -n +2 | wc -l) file(s), newest $(basename "$newest")"
     sleep 1 # distinct timestamps
 done
 [[ $(ls "$videos" | grep -c 'Virtual-0.*\.mp4$') == 3 ]] || fail "expected three recordings: $(ls "$videos")"

@@ -163,6 +163,9 @@ bool ScreenRecorder::start(const RecordingTarget &target, const Options &options
             Q_EMIT failed(tr("The folder %1 is not writable.").arg(finalInfo.absolutePath()));
             return false;
         }
+        // QTemporaryFile creates 0600; recordings are ordinary user files like screenshots (#176).
+        temporary.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ReadGroup
+                                 | QFileDevice::ReadOther);
         encoderPath_ = temporary.fileName();
         temporary.close();
         addPendingRecording(options_.pendingRegistry, {encoderPath_, options_.path});

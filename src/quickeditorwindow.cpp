@@ -549,7 +549,8 @@ bool QuickEditorWindow::save()
             editOriginalOverride_ ? *editOriginalOverride_
                                   : askEditOriginal(this, originalPath_,
                                                     suggestEditedPath(originalPath_,
-                                                                      canonicalExtension(exportOptions_.format)));
+                                                                      canonicalExtension(exportOptions_.format)),
+                                                    ownedDoc_->hasRedactions());
         switch (choice.action) {
         case EditOriginalAction::Keep:
             return false;
