@@ -77,6 +77,7 @@ CaptureSession::CaptureSession(App *app, Purpose purpose)
     , transientHintTimer_(new QTimer(this))
 {
     connect(app, &App::defaultRecordingTargetChanged, this, &CaptureSession::defaultRecordingTargetChanged);
+    recordingAudioSelection_ = app->store().recordingAudio; // the last choice stays the default (#166)
     transientHintTimer_->setSingleShot(true);
     transientHintTimer_->setInterval(2000); // feedback pills (#72, Q16)
     connect(transientHintTimer_, &QTimer::timeout, this, [this] {
@@ -1832,6 +1833,8 @@ bool CaptureSession::recordingAudioAvailable() const
 void CaptureSession::toggleRecordingAudio(RecordingAudioSource source)
 {
     recordingAudioSelection_.toggle(recordingAudioAvailable() ? source : RecordingAudioSource::None);
+    store().recordingAudio = recordingAudioSelection_;
+    app_->saveSettings();
     changed();
 }
 

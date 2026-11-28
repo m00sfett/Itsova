@@ -7,6 +7,7 @@
 #include <QPair>
 #include <QRect>
 #include <QString>
+#include <QStringList>
 
 namespace itsova
 {
@@ -18,6 +19,9 @@ enum class RecordingFormat { Mp4, Gif, WebM };
 
 [[nodiscard]] QString recordingAudioSourceLabel(RecordingAudioSource source);
 [[nodiscard]] QString recordingAudioSelectionLabel(const RecordingAudioSelection &selection);
+// Stored audio choice (#166): "system" or "application" for playback, plus "microphone".
+[[nodiscard]] QStringList recordingAudioKeys(const RecordingAudioSelection &selection);
+[[nodiscard]] RecordingAudioSelection recordingAudioFromKeys(const QStringList &keys); // unknown keys are ignored
 [[nodiscard]] QString recordingFormatKey(RecordingFormat format); // "mp4", "gif", "webm"
 [[nodiscard]] RecordingFormat recordingFormatFromKey(const QString &key); // unknown keys: Mp4
 [[nodiscard]] QString recordingExtension(RecordingFormat format);

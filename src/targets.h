@@ -213,6 +213,8 @@ public:
     bool recordingHints = true; // #125: short hints for every recording state change, outside the video
     bool experimentalRecordingAudio = false;
     QString recordingMicrophoneDevice; // empty: use the system default
+    // The overlay's last audio choice, kept as the default for the next recording (#166).
+    RecordingAudioSelection recordingAudio;
     bool recordingCursor = true;
     // What the start/stop shortcut records (#124), pinned in the overlay; empty: ask in the overlay.
     // Taken once from the old [Recording] LastTarget.
