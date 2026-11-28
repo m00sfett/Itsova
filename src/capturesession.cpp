@@ -76,7 +76,6 @@ CaptureSession::CaptureSession(App *app, Purpose purpose)
     , annotationController_(&annotations_, this)
     , transientHintTimer_(new QTimer(this))
 {
-    connect(app, &App::defaultRecordingTargetChanged, this, &CaptureSession::defaultRecordingTargetChanged);
     recordingAudioSelection_ = app->store().recordingAudio; // the last choice stays the default (#166)
     transientHintTimer_->setSingleShot(true);
     transientHintTimer_->setInterval(2000); // feedback pills (#72, Q16)
@@ -281,6 +280,11 @@ void CaptureSession::savePrintImage()
     // saves, copies, pins or exports it (#166).
     if (!shouldSavePrintImmediately(store().printOpensOverlay, forceShowOverlay_, store().privacyMode)) {
         unreleased_ = !textMode_;
+        if (unreleased_) {
+            // An unreleased Privacy Mode capture counts as the last screenshot (#168).
+            app_->noteLastScreenshot(allMonitorsTargetId(),
+                                     store().effectiveExportOptions(allMonitorsTargetId()).format);
+        }
         finishLatencyBenchIfDone();
         return;
     }
@@ -344,7 +348,7 @@ void CaptureSession::applyPrintWrite()
     printPath_ = result.paths.first();
     LatencyTrace::mark(LatencyTrace::Stage::File);
     QGuiApplication::clipboard()->setImage(result.image);
-    app_->recordCapture(result.paths, tr("All monitors"));
+    app_->recordCapture(result.paths, tr("All monitors"), allMonitorsTargetId());
     finishLatencyBenchIfDone();
 }
 
@@ -1281,7 +1285,24 @@ void CaptureSession::save(const QString &preferredConnector)
                 clipboard = image;
             }
         }
-        finishWith(write(images, &errors), clipboard, errors, tr("Selection"));
+        // One rectangle on one monitor can be repeated later (#168); others are not stored.
+        QString repeatId;
+        if (ordered.size() == 1) {
+            const QRect rect = ordered.first().rect;
+            for (const ScreenInfo &screen : std::as_const(screens_)) {
+                if (screen.geometry.contains(rect)) {
+                    const QRect local = rect.translated(-screen.geometry.topLeft());
+                    repeatId = QStringLiteral("region:%1:%2,%3,%4,%5")
+                                   .arg(screen.connector)
+                                   .arg(local.x())
+                                   .arg(local.y())
+                                   .arg(local.width())
+                                   .arg(local.height());
+                    break;
+                }
+            }
+        }
+        finishWith(write(images, &errors), clipboard, errors, tr("Selection"), repeatId);
     });
 }
 
@@ -1830,7 +1851,8 @@ void CaptureSession::captureWindow(const WindowInfo &window)
         return;
     }
     QStringList errors;
-    finishWith(write({{windowToken(window), result.image}}, &errors), result.image, errors, window.caption);
+    finishWith(write({{windowToken(window), result.image}}, &errors), result.image, errors, window.caption,
+               QStringLiteral("window:") + window.handle);
 }
 
 void CaptureSession::setRecordMode(bool on)
@@ -1908,26 +1930,6 @@ QString CaptureSession::selectionRecordingTargetId() const
         bounds = bounds.united(selection.rect);
     }
     return regionRecordingTargetId(bounds);
-}
-
-QString CaptureSession::defaultRecordingTarget() const
-{
-    return store().defaultRecordingTarget;
-}
-
-void CaptureSession::toggleDefaultRecordingTarget(const QString &targetId)
-{
-    if (targetId.isEmpty()) {
-        return;
-    }
-    app_->setDefaultRecordingTarget(defaultRecordingTarget() == targetId ? QString() : targetId);
-}
-
-QString CaptureSession::defaultRecordingTip() const
-{
-    const QKeySequence key = shortcut(recordToggleActionId());
-    return key.isEmpty() ? CaptureOverlay::tr("Default for the recording shortcut")
-                         : CaptureOverlay::tr("Default for %1").arg(key.toString(QKeySequence::NativeText));
 }
 
 void CaptureSession::setFrozen(bool frozen)

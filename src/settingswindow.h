@@ -51,7 +51,6 @@ private:
     QWidget *createAutomationPage();
 
     void refresh();
-    void refreshRecordingDefault();
     void refreshTargets();
     void refreshTargetDetails();
     void refreshGroups();
@@ -147,14 +146,12 @@ private:
     QComboBox *overlayStart_ = nullptr;
     QComboBox *trayVisibility_ = nullptr;
     QLabel *trayHint_ = nullptr;
-    QLabel *recordingDefault_ = nullptr;
     QCheckBox *recordingHints_ = nullptr;
     QCheckBox *recordingAudio_ = nullptr;
     QFormLayout *storageForm_ = nullptr;
     QComboBox *microphoneDevice_ = nullptr;
     QLabel *microphoneStatus_ = nullptr;
     bool microphoneQueryPending_ = false;
-    QPushButton *recordingDefaultRemove_ = nullptr;
     QPushButton *resetPanelPosition_ = nullptr;
     QPushButton *showFirstHintAgain_ = nullptr;
     QCheckBox *captureOnRelease_ = nullptr;

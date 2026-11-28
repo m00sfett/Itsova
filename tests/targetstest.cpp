@@ -54,7 +54,7 @@ private Q_SLOTS:
     void configRoundTrip();
     void legacyRegionConfigIsMigrated();
     void overlayStartMode();
-    void lastRecordingTargetBecomesDefaultOnce();
+    void repeatSpecsRoundTrip();
     void recordingAudioRequiresOptIn();
     void defaultRecordingTargetResolution();
     void trayVisibilityRoundTrip();
@@ -178,9 +178,9 @@ void TargetsTest::legacyRegionConfigIsMigrated()
     QCOMPARE(reloaded.areas.size(), 2);
 }
 
-// #124: the shortcut kept recording LastTarget; after the update that target is the default once,
-// and a cleared default stays cleared.
-void TargetsTest::lastRecordingTargetBecomesDefaultOnce()
+// #168: the last screenshot and recording are stored and restored; the pinned default target
+// (#124) and its legacy key are dropped.
+void TargetsTest::repeatSpecsRoundTrip()
 {
     QTemporaryDir dir;
     QVERIFY(dir.isValid());
@@ -188,24 +188,40 @@ void TargetsTest::lastRecordingTargetBecomesDefaultOnce()
     {
         QFile file(path);
         QVERIFY(file.open(QIODevice::WriteOnly));
-        file.write("[Recording]\nLastTarget=screen:DP-1\n");
+        file.write("[Recording]\nLastTarget=screen:DP-1\nDefaultTarget=screen:DP-1\n");
     }
     TargetStore store;
     {
         KConfig config(path, KConfig::SimpleConfig);
         store.load(config);
     }
-    QCOMPARE(store.defaultRecordingTarget, QStringLiteral("screen:DP-1"));
-    store.defaultRecordingTarget.clear();
+    QVERIFY(!store.lastScreenshot);
+    QVERIFY(!store.lastRecording);
+    store.lastScreenshot = TargetStore::RepeatScreenshot{QStringLiteral("region:DP-1:10,20,300,200"), ImageFormat::Jpeg};
+    RecordingAudioSelection audio;
+    audio.toggle(RecordingAudioSource::Microphone);
+    store.lastRecording = TargetStore::RepeatRecording{QStringLiteral("window:{abc}"), RecordingFormat::WebM,
+                                                       RecordingQuality::High, audio, false};
+    store.appliedShortcutDefaults = {QStringLiteral("capture-repeat")};
     {
         KConfig config(path, KConfig::SimpleConfig);
         store.save(config);
     }
     KConfig config(path, KConfig::SimpleConfig);
     QVERIFY(!config.group(QStringLiteral("Recording")).hasKey("LastTarget"));
+    QVERIFY(!config.group(QStringLiteral("Recording")).hasKey("DefaultTarget"));
     TargetStore reloaded;
     reloaded.load(config);
-    QVERIFY(reloaded.defaultRecordingTarget.isEmpty());
+    QVERIFY(reloaded.lastScreenshot);
+    QCOMPARE(reloaded.lastScreenshot->targetId, QStringLiteral("region:DP-1:10,20,300,200"));
+    QCOMPARE(reloaded.lastScreenshot->format, ImageFormat::Jpeg);
+    QVERIFY(reloaded.lastRecording);
+    QCOMPARE(reloaded.lastRecording->targetId, QStringLiteral("window:{abc}"));
+    QCOMPARE(reloaded.lastRecording->format, RecordingFormat::WebM);
+    QCOMPARE(reloaded.lastRecording->quality, RecordingQuality::High);
+    QCOMPARE(reloaded.lastRecording->audio.sources(), audio.sources());
+    QVERIFY(!reloaded.lastRecording->cursor);
+    QCOMPARE(reloaded.appliedShortcutDefaults, QStringList{QStringLiteral("capture-repeat")});
 }
 
 void TargetsTest::recordingAudioRequiresOptIn()

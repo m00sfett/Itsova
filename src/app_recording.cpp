@@ -208,13 +208,13 @@ bool App::recordingAudioAvailable() const
 }
 
 QString App::startRecording(const QString &targetId, int delaySeconds, RecordingAudioSelection audio,
-                            std::optional<RecordingQuality> quality)
+                            RecordingOverrides overrides)
 {
     qCInfo(lcRecord) << "start requested for" << targetId << "delay" << delaySeconds;
     if (recorder_->isBusy() || recordingStartPending()) {
         return tr("A recording is already running.");
     }
-    nextRecordingQuality_ = quality;
+    nextRecording_ = overrides;
     if (targetId == activeWindowRecordingTargetId()) {
         // #124: the window that has focus now (the overlay is already gone).
         const QString window =
@@ -222,7 +222,7 @@ QString App::startRecording(const QString &targetId, int delaySeconds, Recording
         if (window.isEmpty()) {
             return tr("No window has the focus.");
         }
-        return startRecording(window, delaySeconds, audio, quality);
+        return startRecording(window, delaySeconds, audio, overrides);
     }
     QString error;
     if (!recordingTargetFor(targetId, &error)) {
@@ -320,13 +320,15 @@ void App::startRecorder(const QString &targetId, RecordingAudioSelection audio)
         notifyError(tr("Recording failed"), {tr("The folder %1 could not be created.").arg(directory)});
         return;
     }
+    const RecordingOverrides overrides = std::exchange(nextRecording_, {});
     ScreenRecorder::Options options;
-    options.format = store_.recordingFormat;
-    options.quality = std::exchange(nextRecordingQuality_, std::nullopt).value_or(store_.recordingQuality);
+    options.format = overrides.format.value_or(store_.recordingFormat);
+    options.quality = overrides.quality.value_or(store_.recordingQuality);
     options.pendingRegistry = pendingRecordingsFilePath();
     options.frameRate = store_.recordingFrameRate;
-    options.includeCursor = store_.recordingCursor;
-    if (!audio.isEmpty() && recordingAudioAvailable()) {
+    options.includeCursor = overrides.cursor.value_or(store_.recordingCursor);
+    if (!audio.isEmpty() && store_.experimentalRecordingAudio && options.format != RecordingFormat::Gif
+        && ScreenRecorder::canRecordAudio()) {
         options.audio = target->availableAudio(audio);
         if (options.audio.microphone()) {
             options.microphoneDevice = store_.recordingMicrophoneDevice;
@@ -341,6 +343,9 @@ void App::startRecorder(const QString &targetId, RecordingAudioSelection audio)
         }
         options.metadata = recordingMetadataJson(buildRecordingMetadata(*target, screens, scales));
     }
+    // Kept as the last recording once the recorder records (#168); the folder and delay are not.
+    startingRecording_ = TargetStore::RepeatRecording{target->targetId, options.format, options.quality, audio,
+                                                      options.includeCursor};
     options.path = uniqueRecordingPath(
         directory, recordingFileName(store_.effectiveFilenameTemplate(), target->token, QDateTime::currentDateTime(),
                                      options.format));
@@ -511,24 +516,20 @@ void App::toggleRecording(const QString &origin)
         recorder_->stop(origin);
         return;
     }
-    // #124: only the pinned default; without one (or when it cannot be recorded now) ask in the
-    // overlay instead of doing nothing.
-    if (!store_.defaultRecordingTarget.isEmpty()) {
-        bool windowGone = false;
-        const QString targetId = resolveDefaultRecordingTarget(
-            store_.defaultRecordingTarget, listWindows(QCoreApplication::applicationPid()), &windowGone);
-        if (windowGone) {
-            qCInfo(lcRecord) << "default recording window is gone, default cleared";
-            setDefaultRecordingTarget(QString());
-        } else if (!targetId.isEmpty() && recordingTargetFor(targetId, nullptr)) {
-            const QString error = startRecording(targetId);
-            if (!error.isEmpty()) {
-                notifyError(tr("Recording failed"), {error});
-            }
-            return;
-        }
+    if (activeOverlay()) {
+        return; // the overlay is choosing already
     }
-    openOverlayForRecording();
+    if (!store_.lastRecording) {
+        openOverlayForRecording();
+        return;
+    }
+    // The same target and settings; a target that is gone is an error, never another target.
+    const TargetStore::RepeatRecording last = *store_.lastRecording;
+    qCInfo(lcRecord) << "repeat recording" << last.targetId << "from" << origin;
+    const QString error = startRecording(last.targetId, 0, last.audio, {last.format, last.quality, last.cursor});
+    if (!error.isEmpty()) {
+        notifyError(tr("Could not repeat the recording"), {error});
+    }
 }
 
 QString App::recordingTargetName(const QString &targetId) const
@@ -543,17 +544,6 @@ QString App::recordingTargetName(const QString &targetId) const
         return isWindowRecordingTargetId(targetId) ? tr("Window %1").arg(target->displayName) : target->displayName;
     }
     return isWindowRecordingTargetId(targetId) ? tr("A window that is no longer open") : targetId;
-}
-
-void App::setDefaultRecordingTarget(const QString &targetId)
-{
-    if (store_.defaultRecordingTarget == targetId) {
-        return;
-    }
-    qCInfo(lcRecord) << "default recording target" << (targetId.isEmpty() ? QStringLiteral("cleared") : targetId);
-    store_.defaultRecordingTarget = targetId;
-    saveSettings();
-    Q_EMIT defaultRecordingTargetChanged();
 }
 
 void App::openOverlayForRecording()

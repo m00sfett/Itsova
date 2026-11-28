@@ -30,10 +30,17 @@ void ShortcutManager::sync(const QList<Entry> &entries, const QStringList &delet
             action->setObjectName(entry.id);
             connect(action, &QAction::triggered, this, [this, id = entry.id] { Q_EMIT triggered(id); });
             actions_.insert(entry.id, action);
-            // No defaults (decision: avoid clashes with Spectacle and the Print key). Autoloading
-            // restores what the user assigned earlier, here or in System Settings.
-            KGlobalAccel::self()->setDefaultShortcut(action, {});
-            KGlobalAccel::self()->setShortcut(action, {}, KGlobalAccel::Autoloading);
+            // Autoloading restores what the user assigned earlier, here or in System Settings.
+            const QList<QKeySequence> defaults =
+                entry.defaultShortcut.isEmpty() ? QList<QKeySequence>() : QList<QKeySequence>{entry.defaultShortcut};
+            KGlobalAccel::self()->setDefaultShortcut(action, defaults);
+            KGlobalAccel::self()->setShortcut(action, defaults, KGlobalAccel::Autoloading);
+            if (!defaults.isEmpty() && !appliedDefaults_.contains(entry.id)) {
+                if (KGlobalAccel::self()->shortcut(action).isEmpty()) {
+                    KGlobalAccel::self()->setShortcut(action, defaults, KGlobalAccel::NoAutoloading);
+                }
+                appliedDefaults_.append(entry.id);
+            }
         } else if (action->text() != entry.text) {
             action->setText(entry.text);
             // Re-register to update the friendly name shown in System Settings.

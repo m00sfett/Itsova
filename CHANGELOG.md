@@ -16,17 +16,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The current Arch and Debian recipes build the optional audio backend without raising the minimum KPipeWire version. Source builds can omit audio and still record video (#159).
 - Opt-in Privacy Mode under Settings → General keeps Print captures in memory until you save, copy, pin or export them. Captures you have not saved are lost if Itsova crashes; quitting with an unsaved capture asks first (#166).
 - Saving an edit over an existing file or over the Print screenshot asks what happens to the original: overwrite it, save the edit as a new file (default, the name can be changed), or delete the original and save the edit under a new name. Closing the dialog keeps everything (#166).
-
 - Video quality tiers Low, Standard and High under Settings → Storage and in the recording overlay. Standard keeps the previous encoder settings; GIF has no tier. The letterbox re-encode follows the chosen tier (#153).
 - An optional separate video folder under Settings → Storage. Empty keeps recording into the screenshot folder (#153).
 - `itsova record [--delay N] [--quality low|standard|high] <target>` and `itsova record --stop`, and the D-Bus method `StartRecordingWithQuality`, start a recording with a quality for that recording only (#153).
+- `Ctrl+Print` repeats the last screenshot with the same target and format, and `Ctrl+Shift+Print` repeats the last recording with the same target, format, quality, audio and cursor setting; a second press stops it. Without a last capture, the overlay opens in the matching mode. A target that is gone gives a persistent error instead of another target (#168).
 
 ### Changed
 
+- `Ctrl+Shift+Print` replaces the start/stop recording shortcut and `Ctrl+Alt+Print` pauses or resumes; both, and `Ctrl+Print`, are bound by default, also over an empty binding from an earlier version (#168).
 - Recordings are written to a hidden `.itsova-rec-…` file in the target folder and renamed to the final name only when encoding and finalizing are complete. A taken name gets `-2`, `-3` at that moment. Errors such as a full disk delete the hidden file; after a crash Itsova asks on the next start whether to keep or delete it (#153).
 - Print saves the full screenshot immediately again, also while the overlay opens. This replaces the RAM-first default from 0.12.0 and the *Save full screenshot immediately on Print* switch. Saving a selection in the overlay keeps the Print screenshot (#166).
 - The overlay keeps your last audio choice as the default for the next recording instead of starting silent each time. Audio stays off on a fresh install (#166).
 - Notifications wait until the overlay is closed. Capture, hook, settings and interrupted-recording errors stay on screen until you dismiss them (#166).
+
+### Removed
+
+- The pinned default recording target and its pin buttons in the record menus. Repeating the last recording takes its place (#168).
 
 ### Fixed
 
