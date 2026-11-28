@@ -225,6 +225,29 @@ public:
         recordStopped = true;
         return {true, 0, {}, {}};
     }
+    QStringList calls;
+    CliSimpleResult repeatLastScreenshot() override
+    {
+        calls.append(QStringLiteral("repeat-screenshot"));
+        return {true, 0, {}, {}};
+    }
+    CliSimpleResult repeatLastRecording() override
+    {
+        calls.append(QStringLiteral("repeat-recording"));
+        return {true, 0, {}, {}};
+    }
+    CliSimpleResult pauseRecording(bool paused) override
+    {
+        calls.append(paused ? QStringLiteral("pause") : QStringLiteral("resume"));
+        return {true, 0, {}, {}};
+    }
+    CliSimpleResult recordingState(QJsonObject *outState) override
+    {
+        *outState = {{QStringLiteral("state"), QStringLiteral("recording")},
+                     {QStringLiteral("targetName"), QStringLiteral("DP-1")},
+                     {QStringLiteral("path"), QStringLiteral("/v/a.mp4")}};
+        return {true, 0, {}, {}};
+    }
 };
 
 } // namespace
@@ -279,6 +302,26 @@ void CliTest::recordSubcommand()
     QCOMPARE(run({QStringLiteral("--stop")}), 0);
     QVERIFY(backend.recordStopped);
     QVERIFY(isCliSubcommand(QStringLiteral("record")));
+
+    // #169: repeat, pause, resume and state.
+    QCOMPARE(run({QStringLiteral("--repeat")}), 0);
+    QCOMPARE(run({QStringLiteral("--pause")}), 0);
+    QCOMPARE(run({QStringLiteral("--resume")}), 0);
+    QCOMPARE(backend.calls, (QStringList{QStringLiteral("repeat-recording"), QStringLiteral("pause"),
+                                         QStringLiteral("resume")}));
+    QCOMPARE(run({QStringLiteral("--repeat"), QStringLiteral("all")}), 2);
+    QCOMPARE(run({QStringLiteral("--pause"), QStringLiteral("--resume")}), 2);
+    QCOMPARE(run({QStringLiteral("--status")}), 0);
+    QCOMPARE(out.data().trimmed(), QByteArray("recording\tDP-1\t/v/a.mp4"));
+    QCOMPARE(run({QStringLiteral("--status"), QStringLiteral("--json")}), 0);
+    QVERIFY(out.data().contains("\"state\":\"recording\""));
+
+    out.setData({});
+    err.setData({});
+    QCOMPARE(runCli({QStringLiteral("itsova"), QStringLiteral("repeat")}, backend, out, err), 0);
+    QCOMPARE(backend.calls.last(), QStringLiteral("repeat-screenshot"));
+    QCOMPARE(runCli({QStringLiteral("itsova"), QStringLiteral("repeat"), QStringLiteral("x")}, backend, out, err), 2);
+    QVERIFY(isCliSubcommand(QStringLiteral("repeat")));
 }
 
 void CliTest::captureOcrOutput()

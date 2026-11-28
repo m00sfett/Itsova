@@ -77,4 +77,9 @@ invoke capture-repeat
 for _ in $(seq 20); do [[ $(ls "$home/Pictures/itsova" | wc -l) -gt $after ]] && break; sleep 0.25; done
 [[ $(ls "$home/Pictures/itsova" | wc -l) -gt $after ]] || fail "the shortcut did not repeat the screenshot"
 [[ $(seen 'repeat screenshot "all"') -ge 1 ]] || fail "not the last screenshot target"
+# The same through D-Bus (#169).
+after=$(ls "$home/Pictures/itsova" | wc -l)
+itsova_call RepeatLastScreenshot >/dev/null || fail "RepeatLastScreenshot failed"
+for _ in $(seq 20); do [[ $(ls "$home/Pictures/itsova" | wc -l) -gt $after ]] && break; sleep 0.25; done
+[[ $(ls "$home/Pictures/itsova" | wc -l) -gt $after ]] || fail "RepeatLastScreenshot did not capture"
 echo "ok (files before $before, after $(ls "$home/Pictures/itsova" | wc -l))"

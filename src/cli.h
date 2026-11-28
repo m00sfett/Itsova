@@ -146,6 +146,25 @@ public:
     {
         return {false, 1, {}, QStringLiteral("record is not supported by this backend")};
     }
+    // #169: repeat (Ctrl+Print / Ctrl+Shift+Print), pause and state for scripts.
+    virtual CliSimpleResult repeatLastScreenshot()
+    {
+        return {false, 1, {}, QStringLiteral("repeat is not supported by this backend")};
+    }
+    virtual CliSimpleResult repeatLastRecording()
+    {
+        return {false, 1, {}, QStringLiteral("record is not supported by this backend")};
+    }
+    virtual CliSimpleResult pauseRecording(bool paused)
+    {
+        Q_UNUSED(paused);
+        return {false, 1, {}, QStringLiteral("record is not supported by this backend")};
+    }
+    virtual CliSimpleResult recordingState(QJsonObject *outState)
+    {
+        Q_UNUSED(outState);
+        return {false, 1, {}, QStringLiteral("record is not supported by this backend")};
+    }
 };
 
 class DBusCliBackend final : public CliBackend
@@ -173,6 +192,10 @@ public:
     CliSimpleResult stopReplay() override;
     CliSimpleResult startRecording(const QString &targetId, int delaySeconds, const QString &quality) override;
     CliSimpleResult stopRecording() override;
+    CliSimpleResult repeatLastScreenshot() override;
+    CliSimpleResult repeatLastRecording() override;
+    CliSimpleResult pauseRecording(bool paused) override;
+    CliSimpleResult recordingState(QJsonObject *outState) override;
 };
 
 [[nodiscard]] bool isCliSubcommand(const QString &arg);

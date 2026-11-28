@@ -436,6 +436,18 @@ void ControlService::OpenRecordOverlay()
     app_->openOverlayForRecording();
 }
 
+void ControlService::RepeatLastScreenshot()
+{
+    qCInfo(lcDbus) << "RepeatLastScreenshot";
+    app_->repeatLastScreenshot();
+}
+
+void ControlService::RepeatLastRecording()
+{
+    qCInfo(lcDbus) << "RepeatLastRecording";
+    app_->toggleRecording(QStringLiteral("D-Bus RepeatLastRecording"));
+}
+
 void ControlService::PauseRecording(bool paused)
 {
     qCInfo(lcDbus) << "PauseRecording";
