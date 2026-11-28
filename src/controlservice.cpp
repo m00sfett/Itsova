@@ -420,7 +420,7 @@ QString ControlService::StartRecordingWithQuality(const QString &targetId, int d
             return tr("Unknown recording quality: %1 (use low, standard or high).").arg(quality);
         }
     }
-    return app_->startRecording(targetId, delaySeconds, {}, tier);
+    return app_->startRecording(targetId, delaySeconds, {}, {std::nullopt, tier, std::nullopt});
 }
 
 void ControlService::StopRecording()

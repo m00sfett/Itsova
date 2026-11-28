@@ -100,6 +100,8 @@ public:
     // triggerKind feeds the capture history ("interval" captures are not recorded there).
     void recordCapture(const QStringList &paths, const QString &displayName, const QString &targetId = QString(),
                        const QString &triggerKind = QStringLiteral("manual"));
+    // The target and format a repeat (Ctrl+Print, #168) captures again.
+    void noteLastScreenshot(const QString &targetId, ImageFormat format);
     // Removes a deleted path (for example a purged unredacted Print snapshot) from last-capture state.
     void forgetCapturePath(const QString &path);
     [[nodiscard]] CliResolveResult resolveTarget(const QString &query) const;
@@ -166,9 +168,17 @@ public:
     // Screen recording (#30). targetId: "screen:<connector>", "all", an area id,
     // "window:<uuid>" or "region:x,y,w,h". Starts after delaySeconds (0: at once) and remembers
     // the target for the start/stop shortcut. Returns an error message, or an empty string.
-    // quality overrides the stored tier for this recording only (CLI, D-Bus; #153).
+    // Settings for one recording that replace the stored ones (CLI, D-Bus #153; repeat #168).
+    struct RecordingOverrides
+    {
+        std::optional<RecordingFormat> format;
+        std::optional<RecordingQuality> quality;
+        std::optional<bool> cursor;
+    };
     QString startRecording(const QString &targetId, int delaySeconds = 0, RecordingAudioSelection audio = {},
-                           std::optional<RecordingQuality> quality = std::nullopt);
+                           RecordingOverrides overrides = {});
+    // Ctrl+Print (#168): the last screenshot again, or the overlay when there is none.
+    void repeatLastScreenshot();
     [[nodiscard]] bool recordingAudioAvailable() const;
     void stopRecording(const QString &origin);
     // `itsova --verbose` adds debug logging on top of the setting (#92).
@@ -178,9 +188,10 @@ public:
     void setRecordingPaused(bool paused);
     // The start/stop shortcut: stops a running recording, records the last target again, or opens
     // the overlay to choose one.
+    // Ctrl+Shift+Print (#168): stops a running recording, else repeats the last one with the same
+    // target and settings, else opens the overlay to choose.
     void toggleRecording(const QString &origin);
     // The target the recording shortcut records (#124); an empty id clears it.
-    void setDefaultRecordingTarget(const QString &targetId);
     // A recording target as the settings name it (#124).
     [[nodiscard]] QString recordingTargetName(const QString &targetId) const;
     [[nodiscard]] bool isRecording() const;
@@ -199,7 +210,6 @@ public:
     void noteNativeScale(const ScreenInfo &screen, qreal scale);
 
 Q_SIGNALS:
-    void defaultRecordingTargetChanged();
     void targetsChanged();
     void intervalsChanged();
     void captured(bool success);
@@ -264,7 +274,9 @@ private:
     QSet<QString> thumbnailsPending_;
     QTimer *historyChangedTimer_ = nullptr;
     QList<std::function<void()>> pendingNotices_;
-    std::optional<RecordingQuality> nextRecordingQuality_; // see startRecording()
+    RecordingOverrides nextRecording_; // see startRecording()
+    // Becomes the last recording (#168) once the recorder actually records.
+    std::optional<TargetStore::RepeatRecording> startingRecording_;
     QStringList lastPaths_;
     QString lastCaptureTargetId_;
     QString lastCaptureDisplayName_;

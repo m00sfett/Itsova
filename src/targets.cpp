@@ -254,6 +254,11 @@ QString recordToggleActionId()
     return QStringLiteral("record-toggle");
 }
 
+QString captureRepeatActionId()
+{
+    return QStringLiteral("capture-repeat");
+}
+
 QString recordPauseActionId()
 {
     return QStringLiteral("record-pause");
@@ -478,11 +483,24 @@ void TargetStore::load(const KConfig &config)
                                .value_or(RecordingQuality::Standard);
         recordingDirectory = recording.readEntry("Directory", QString());
         recordingCursor = recording.readEntry("IncludeCursor", true);
-        // #124: the last recorded target becomes the default once, so the shortcut keeps doing
-        // what it did; LastTarget is no longer written.
-        defaultRecordingTarget = recording.hasKey("DefaultTarget")
-                                     ? recording.readEntry("DefaultTarget", QString())
-                                     : recording.readEntry("LastTarget", QString());
+    }
+    {
+        const KConfigGroup repeat = config.group(QStringLiteral("Repeat"));
+        appliedShortcutDefaults = repeat.readEntry("AppliedShortcutDefaults", QStringList());
+        lastScreenshot.reset();
+        lastRecording.reset();
+        if (const QString id = repeat.readEntry("ScreenshotTarget", QString()); !id.isEmpty()) {
+            lastScreenshot = RepeatScreenshot{
+                id, imageFormatFromKey(repeat.readEntry("ScreenshotFormat", QString())).value_or(ImageFormat::Png)};
+        }
+        if (const QString id = repeat.readEntry("RecordingTarget", QString()); !id.isEmpty()) {
+            lastRecording = RepeatRecording{
+                id, recordingFormatFromKey(repeat.readEntry("RecordingFormat", QStringLiteral("mp4"))),
+                recordingQualityFromKey(repeat.readEntry("RecordingQuality", QString()))
+                    .value_or(RecordingQuality::Standard),
+                recordingAudioFromKeys(repeat.readEntry("RecordingAudio", QStringList())),
+                repeat.readEntry("RecordingCursor", true)};
+        }
     }
     {
         const KConfigGroup replay = config.group(QStringLiteral("Replay"));
@@ -690,8 +708,24 @@ void TargetStore::save(KConfig &config) const
         recording.writeEntry("Directory", recordingDirectory);
         recording.deleteEntry("StopHintsShown"); // the #98 notifications gave way to the hints
         recording.writeEntry("IncludeCursor", recordingCursor);
-        recording.writeEntry("DefaultTarget", defaultRecordingTarget);
+        // The pinned default target (#124) gave way to repeating the last recording (#168).
+        recording.deleteEntry("DefaultTarget");
         recording.deleteEntry("LastTarget");
+    }
+    {
+        KConfigGroup repeat = config.group(QStringLiteral("Repeat"));
+        repeat.writeEntry("AppliedShortcutDefaults", appliedShortcutDefaults);
+        if (lastScreenshot) {
+            repeat.writeEntry("ScreenshotTarget", lastScreenshot->targetId);
+            repeat.writeEntry("ScreenshotFormat", formatConfigKey(lastScreenshot->format));
+        }
+        if (lastRecording) {
+            repeat.writeEntry("RecordingTarget", lastRecording->targetId);
+            repeat.writeEntry("RecordingFormat", recordingFormatKey(lastRecording->format));
+            repeat.writeEntry("RecordingQuality", recordingQualityKey(lastRecording->quality));
+            repeat.writeEntry("RecordingAudio", recordingAudioKeys(lastRecording->audio));
+            repeat.writeEntry("RecordingCursor", lastRecording->cursor);
+        }
     }
     {
         KConfigGroup replay = config.group(QStringLiteral("Replay"));

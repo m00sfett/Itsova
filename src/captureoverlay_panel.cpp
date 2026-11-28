@@ -1,4 +1,3 @@
-#include "captureoverlay_p.h"
 #include "captureoverlay.h"
 
 #include "logging.h"
@@ -161,111 +160,6 @@ private:
 
 // The rows of a list drawer (#95): section captions, numbered rows (keys 1–9), and the on-screen
 // outline of what a row picks while it is hovered.
-// The default-target pin of a record-mode entry (#124): faint while the row is hovered or has the
-// keyboard, filled on the default; a click sets or clears the default (P does it from the keyboard).
-// Not a button, so the arrow keys keep moving between the entries only.
-class PinMark : public QWidget
-{
-public:
-    PinMark(CaptureSession *session, QString targetId, QWidget *row, QAbstractButton *main)
-        : QWidget(row)
-        , session_(session)
-        , targetId_(std::move(targetId))
-    {
-        setFixedSize(26, 26);
-        setCursor(Qt::PointingHandCursor);
-        setAttribute(Qt::WA_Hover);
-        setToolTip(session->defaultRecordingTip());
-        setAccessibleName(session->defaultRecordingTip());
-        row->setAttribute(Qt::WA_Hover);
-        row->installEventFilter(this);
-        main->installEventFilter(this);
-        main->setProperty(pinTargetProperty, targetId_);
-        QObject::connect(session, &CaptureSession::defaultRecordingTargetChanged, this, [this] { update(); });
-    }
-
-    static constexpr const char *pinTargetProperty = kOverlayPinTargetProperty;
-
-protected:
-    bool eventFilter(QObject *watched, QEvent *event) override
-    {
-        switch (event->type()) {
-        case QEvent::Enter:
-        case QEvent::HoverEnter:
-            if (watched == parent()) {
-                rowHovered_ = true;
-                update();
-            }
-            break;
-        case QEvent::Leave:
-        case QEvent::HoverLeave:
-            if (watched == parent()) {
-                rowHovered_ = false;
-                update();
-            }
-            break;
-        case QEvent::FocusIn:
-            focused_ = true;
-            update();
-            break;
-        case QEvent::FocusOut:
-            focused_ = false;
-            update();
-            break;
-        default:
-            break;
-        }
-        return false;
-    }
-
-    void paintEvent(QPaintEvent *) override
-    {
-        const bool pinned = session_->defaultRecordingTarget() == targetId_;
-        const bool hovered = underMouse();
-        if (!pinned && !rowHovered_ && !focused_ && !hovered) {
-            return;
-        }
-        constexpr int iconSize = 16;
-        const qreal dpr = devicePixelRatioF();
-        QPixmap pixmap = QIcon::fromTheme(QStringLiteral("pin")).pixmap(QSize(iconSize, iconSize), dpr);
-        QColor color = palette().color(pinned ? QPalette::Highlight : QPalette::WindowText);
-        if (!pinned) {
-            color.setAlphaF(hovered ? 0.85 : 0.4);
-        }
-        // One colour for the symbolic shape: the accent on the default, faint text colour otherwise.
-        QPainter tint(&pixmap);
-        tint.setCompositionMode(QPainter::CompositionMode_SourceIn);
-        tint.fillRect(pixmap.rect(), color);
-        tint.end();
-        QPainter painter(this);
-        if (pinned || hovered) {
-            QColor back = palette().color(QPalette::Highlight);
-            back.setAlphaF(pinned ? 0.18 : 0.10);
-            painter.setRenderHint(QPainter::Antialiasing);
-            painter.setPen(Qt::NoPen);
-            painter.setBrush(back);
-            painter.drawRoundedRect(QRectF(rect()).adjusted(2, 2, -2, -2), 5, 5);
-        }
-        painter.drawPixmap((width() - iconSize) / 2, (height() - iconSize) / 2, pixmap);
-    }
-
-    void mousePressEvent(QMouseEvent *event) override
-    {
-        if (event->button() == Qt::LeftButton) {
-            session_->toggleDefaultRecordingTarget(targetId_);
-            event->accept();
-            return;
-        }
-        QWidget::mousePressEvent(event);
-    }
-
-private:
-    CaptureSession *session_;
-    QString targetId_;
-    bool rowHovered_ = false;
-    bool focused_ = false;
-};
-
 class EntryList
 {
 public:
@@ -301,7 +195,7 @@ public:
     // Returns the row's layout so a caller can add a second button.
     QHBoxLayout *addRow(const QString &icon, const QString &text, bool available,
                         const QList<CaptureSession::Highlight> &outline, const std::function<void()> &action,
-                        QToolButton **mainOut = nullptr, const QString &pinTarget = QString())
+                        QToolButton **mainOut = nullptr)
     {
         auto *row = new QWidget(content_);
         auto *layout = new QHBoxLayout(row);
@@ -317,9 +211,6 @@ public:
             auto *hover = new HoverOutline(row, session_, outline);
             row->installEventFilter(hover);
             main->installEventFilter(hover);
-        }
-        if (!pinTarget.isEmpty()) {
-            layout->addWidget(new PinMark(session_, pinTarget, row, main));
         }
         QObject::connect(main, &QToolButton::clicked, row, action);
         entries_->append(available ? action : std::function<void()>());
@@ -505,18 +396,6 @@ void CaptureOverlay::rebuildMainRow(const QString &state)
         audio();
         quality();
         record->setPrimary(true);
-        // #124: the drawn rectangle as the default of the recording shortcut.
-        PanelButton *pin = add(QStringLiteral("pin"), session_->defaultRecordingTip(), QStringLiteral("P"),
-                               [this] { session_->toggleDefaultRecordingTarget(session_->selectionRecordingTargetId()); });
-        const QPointer<PanelButton> pinButton = pin;
-        const auto syncPin = [this, pinButton] {
-            if (pinButton) {
-                pinButton->setActive(!session_->defaultRecordingTarget().isEmpty()
-                                     && session_->defaultRecordingTarget() == session_->selectionRecordingTargetId());
-            }
-        };
-        syncPin();
-        connect(session_, &CaptureSession::defaultRecordingTargetChanged, pin, syncPin);
         panel_->addGroupGap();
         drawer(Drawer::Record, QStringLiteral("view-list-details"), tr("Monitors, Windows and Areas"), QString());
         panel_->addGroupGap();
@@ -746,13 +625,12 @@ QWidget *CaptureOverlay::buildMarkupDrawer()
     return box;
 }
 
-// "Active Window" (#124): whichever window has the focus when the recording starts, so it can be
-// the default of the recording shortcut.
+// "Active Window" (#124): whichever window has the focus when the recording starts.
 static void addActiveWindowRow(EntryList &list, CaptureSession *session)
 {
     const QString id = activeWindowRecordingTargetId();
     list.addRow(QStringLiteral("window-duplicate"), CaptureOverlay::tr("Active Window"), true, {},
-                [session, id] { session->record(id); }, nullptr, id);
+                [session, id] { session->record(id); });
 }
 
 QWidget *CaptureOverlay::buildWindowList()
@@ -779,8 +657,7 @@ QWidget *CaptureOverlay::buildWindowList()
                 } else {
                     session_->captureWindow(window);
                 }
-            },
-            nullptr, record ? windowRecordingTargetId(window.handle) : QString());
+            });
     }
     if (list.isEmpty() || (record && list.content()->findChildren<QToolButton *>().size() <= 1)) {
         list.column()->addWidget(new QLabel(tr("No windows found"), list.content()));
@@ -812,8 +689,7 @@ QList<CaptureSession::Highlight> allMonitorsOutline(CaptureSession *session)
 // The monitors (#95): each one by name, the panel's own first marked, then all of them. With a
 // single monitor "All Monitors" would repeat it and is left out.
 static void addMonitorRows(EntryList &list, CaptureSession *session, const QString &panelConnector,
-                           const std::function<void(const QString &)> &pickMonitor, const std::function<void()> &pickAll,
-                           bool pins = false)
+                           const std::function<void(const QString &)> &pickMonitor, const std::function<void()> &pickAll)
 {
     QList<ScreenInfo> screens = session->orderedScreens();
     std::stable_partition(screens.begin(), screens.end(),
@@ -825,12 +701,11 @@ static void addMonitorRows(EntryList &list, CaptureSession *session, const QStri
         }
         const QString connector = screen.connector;
         list.addRow(QStringLiteral("monitor-symbolic"), elided(name, 70), true, monitorOutline(session, screen),
-                    [pickMonitor, connector] { pickMonitor(connector); }, nullptr,
-                    pins ? screenTargetId(connector) : QString());
+                    [pickMonitor, connector] { pickMonitor(connector); });
     }
     if (screens.size() > 1) {
         list.addRow(QStringLiteral("view-fullscreen"), CaptureOverlay::tr("All Monitors"), true,
-                    allMonitorsOutline(session), pickAll, nullptr, pins ? allMonitorsTargetId() : QString());
+                    allMonitorsOutline(session), pickAll);
     }
 }
 
@@ -853,8 +728,7 @@ QWidget *CaptureOverlay::buildMonitorList()
             } else {
                 session_->captureAllMonitors();
             }
-        },
-        record);
+        });
     return listDrawer(list.content());
 }
 
@@ -868,7 +742,7 @@ QWidget *CaptureOverlay::buildRecordList()
     addMonitorRows(
         list, session_, session_->panelConnector(),
         [this](const QString &connector) { session_->record(screenTargetId(connector)); },
-        [this] { session_->record(allMonitorsTargetId()); }, true);
+        [this] { session_->record(allMonitorsTargetId()); });
 
     list.caption(tr("Windows"));
     addActiveWindowRow(list, session_);
@@ -879,8 +753,7 @@ QWidget *CaptureOverlay::buildRecordList()
         const QString icon = QIcon::hasThemeIcon(window.iconName) ? window.iconName : QStringLiteral("window");
         const QString targetId = windowRecordingTargetId(window.handle);
         list.addRow(icon, elided(window.caption.isEmpty() ? window.appName : window.caption, 70), true,
-                    {{window.geometry, window.caption}}, [this, targetId] { session_->record(targetId); }, nullptr,
-                    targetId);
+                    {{window.geometry, window.caption}}, [this, targetId] { session_->record(targetId); });
     }
 
     bool areaCaption = false;
@@ -901,7 +774,7 @@ QWidget *CaptureOverlay::buildRecordList()
         }
         const QString id = area.id;
         list.addRow(QStringLiteral("select-rectangular"), elided(area.name, 70), available, outline,
-                    [this, id] { session_->record(id); }, nullptr, id);
+                    [this, id] { session_->record(id); });
     }
     return listDrawer(list.content());
 }
@@ -938,9 +811,6 @@ QWidget *CaptureOverlay::buildAreaList()
         main->setEnabled(available);
         layout->addWidget(main);
         layout->addStretch();
-        if (record) {
-            layout->addWidget(new PinMark(session_, id, row, main)); // #124
-        }
         const auto pick = [this, id, print, record] {
             if (record) {
                 session_->record(id);

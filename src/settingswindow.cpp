@@ -1759,7 +1759,7 @@ QWidget *SettingsWindow::createStoragePage()
         editor->setMultiKeyShortcutsAllowed(false);
     }
     auto *shortcutRow = new QHBoxLayout;
-    shortcutRow->addWidget(new QLabel(tr("Start/stop:"), page));
+    shortcutRow->addWidget(new QLabel(tr("Repeat:"), page));
     shortcutRow->addWidget(recordToggleShortcut_);
     if (ScreenRecorder::canPause()) {
         shortcutRow->addSpacing(12);
@@ -1770,23 +1770,10 @@ QWidget *SettingsWindow::createStoragePage()
     }
     shortcutRow->addStretch(1);
     form->addRow(tr("Shortcuts:"), shortcutRow);
-    // #124: what the start/stop shortcut records, pinned in the overlay.
-    recordingDefault_ = new QLabel(page);
-    recordingDefault_->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    recordingDefaultRemove_ = new QPushButton(QIcon::fromTheme(QStringLiteral("edit-delete-remove")), tr("Remove"), page);
-    recordingDefaultRemove_->setAccessibleName(tr("Remove the default recording target"));
-    auto *defaultRow = new QHBoxLayout;
-    defaultRow->addWidget(recordingDefault_);
-    defaultRow->addSpacing(12);
-    defaultRow->addWidget(recordingDefaultRemove_);
-    defaultRow->addStretch(1);
-    form->addRow(tr("Default target:"), defaultRow);
-    connect(recordingDefaultRemove_, &QPushButton::clicked, this, [this] { app_->setDefaultRecordingTarget(QString()); });
-    connect(app_, &App::defaultRecordingTargetChanged, this, &SettingsWindow::refreshRecordingDefault);
-    form->addRow(QString(), makeHint(tr("Record from the overlay (Ctrl+R) or with the start/stop shortcut, which "
-                                        "records the default target: pin it with the pin next to an entry in the "
-                                        "overlay's record menus (or P). Without one, the shortcut opens the overlay "
-                                        "to choose. Hints show beside what is recorded; when everything is recorded, the recording "
+    form->addRow(QString(), makeHint(tr("Record from the overlay (Ctrl+R). The repeat shortcut records the last "
+                                        "recording's target again with the same settings and stops it on the "
+                                        "second press; before the first recording it opens the overlay. Hints "
+                                        "show beside what is recorded; when everything is recorded, the recording "
                                         "starts once the start hint has gone. GIF recordings are silent and use at "
                                         "most %1 fps.")
                                          .arg(maxGifFrameRate),
@@ -2473,7 +2460,6 @@ void SettingsWindow::refreshStorage()
     const bool showMicrophone = recordingAudio_->isEnabled() && store.experimentalRecordingAudio;
     storageForm_->setRowVisible(microphoneDevice_, showMicrophone);
     storageForm_->setRowVisible(microphoneStatus_, showMicrophone && !microphoneStatus_->text().isEmpty());
-    refreshRecordingDefault();
     recordToggleShortcut_->setKeySequence(app_->shortcuts()->shortcut(recordToggleActionId()));
     recordPauseShortcut_->setKeySequence(app_->shortcuts()->shortcut(recordPauseActionId()));
     templatePreview_->setText(
@@ -2606,13 +2592,6 @@ void SettingsWindow::refresh()
     refreshStorage();
     refreshReplay();
     refreshAutomation();
-}
-
-void SettingsWindow::refreshRecordingDefault()
-{
-    const QString id = app_->store().defaultRecordingTarget;
-    recordingDefault_->setText(id.isEmpty() ? tr("None: the shortcut opens the overlay") : app_->recordingTargetName(id));
-    recordingDefaultRemove_->setVisible(!id.isEmpty());
 }
 
 } // namespace itsova

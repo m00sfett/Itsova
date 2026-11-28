@@ -1,4 +1,3 @@
-#include "captureoverlay_p.h"
 #include "captureoverlay.h"
 
 #include "logging.h"
@@ -1187,23 +1186,6 @@ void CaptureOverlay::keyPressEvent(QKeyEvent *event)
     if (session_->purpose() == CaptureSession::Purpose::Print && session_->annotationController().isEditingText()) {
         event->accept();
         return;
-    }
-
-    // #124: P pins the focused record entry (or the drawn rectangle) as the shortcut's default.
-    if (session_->recordMode() && event->key() == Qt::Key_P
-        && (event->modifiers() & ~Qt::KeypadModifier) == Qt::NoModifier) {
-        QString targetId;
-        if (const QWidget *focus = QApplication::focusWidget()) {
-            targetId = focus->property(kOverlayPinTargetProperty).toString();
-        }
-        if (targetId.isEmpty()) {
-            targetId = session_->selectionRecordingTargetId();
-        }
-        if (!targetId.isEmpty()) {
-            session_->toggleDefaultRecordingTarget(targetId);
-            event->accept();
-            return;
-        }
     }
 
     if (session_->panelDrawer() == CaptureSession::PanelDrawer::SaveArea) {

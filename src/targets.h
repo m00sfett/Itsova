@@ -139,7 +139,11 @@ struct Group
 // Global shortcut that opens the overlay in text mode (#27), unbound by default.
 [[nodiscard]] QString ocrSelectionActionId();
 // Screen recording (#30): start or stop, and pause or resume; unbound by default.
+// Repeats the last recording: starts it, or stops the running one (#168). The id is kept from the
+// former start/stop shortcut, so an existing binding stays.
 [[nodiscard]] QString recordToggleActionId();
+// Repeats the last screenshot with the same target and format (#168).
+[[nodiscard]] QString captureRepeatActionId();
 [[nodiscard]] QString recordPauseActionId();
 // Targets that only exist for recordings: a window ("window:<uuid>") and a rectangle drawn in the
 // overlay ("region:x,y,w,h", global logical coordinates).
@@ -218,9 +222,24 @@ public:
     RecordingQuality recordingQuality = RecordingQuality::Standard; // #153, settings and overlay
     QString recordingDirectory; // #153: empty records into the capture folder
     bool recordingCursor = true;
-    // What the start/stop shortcut records (#124), pinned in the overlay; empty: ask in the overlay.
-    // Taken once from the old [Recording] LastTarget.
-    QString defaultRecordingTarget;
+    // Repeat the last capture (#168): stored when a capture or recording actually happens. Not
+    // stored: the folder (its own setting) and the delay (one-shot).
+    struct RepeatScreenshot
+    {
+        QString targetId; // a capture target id, "window:<uuid>" or "region:<connector>:<x>,<y>,<w>,<h>"
+        ImageFormat format = ImageFormat::Png;
+    };
+    struct RepeatRecording
+    {
+        QString targetId; // a recording target id (screen, all, area, window, region)
+        RecordingFormat format = RecordingFormat::Mp4;
+        RecordingQuality quality = RecordingQuality::Standard;
+        RecordingAudioSelection audio;
+        bool cursor = true;
+    };
+    std::optional<RepeatScreenshot> lastScreenshot;
+    QStringList appliedShortcutDefaults; // see ShortcutManager::appliedDefaults()
+    std::optional<RepeatRecording> lastRecording;
     // Replay (#104).
     bool replayLoop = true;
     bool replayShowCursor = true;

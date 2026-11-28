@@ -245,6 +245,12 @@ App::App(QObject *parent)
     recordingTicker_->setInterval(1000);
     connect(recordingTicker_, &QTimer::timeout, this, &App::syncRecordingUi);
     connect(recorder_, &ScreenRecorder::stateChanged, this, [this](ScreenRecorder::State state) {
+        if (state == ScreenRecorder::State::Recording && startingRecording_) {
+            store_.lastRecording = std::exchange(startingRecording_, std::nullopt); // #168
+            saveSettings();
+        } else if (state == ScreenRecorder::State::Idle) {
+            startingRecording_.reset();
+        }
         if (recorder_->isBusy()) {
             recordingTicker_->start();
         } else {
@@ -480,7 +486,10 @@ QString App::targetLabel(const TargetStore &store, const QString &id)
         return tr("Pick screen color");
     }
     if (id == recordToggleActionId()) {
-        return tr("Start or stop screen recording");
+        return tr("Repeat the last recording (start or stop)");
+    }
+    if (id == captureRepeatActionId()) {
+        return tr("Repeat the last screenshot");
     }
     if (id == recordPauseActionId()) {
         return tr("Pause or resume screen recording");
@@ -521,11 +530,20 @@ void App::syncShortcuts(const QStringList &deletedIds)
     entries.append({pinLastCaptureActionId(), tr("Pin last capture to the screen")});
     entries.append({pinsToggleActionId(), tr("Show or hide pinned screenshots")});
     entries.append({ocrSelectionActionId(), tr("Copy text from a screen selection")});
-    entries.append({recordToggleActionId(), tr("Start or stop screen recording")});
+    // #168: repeat the last screenshot or recording, and pause, bound by default.
+    entries.append({captureRepeatActionId(), tr("Repeat the last screenshot"), QKeySequence(Qt::CTRL | Qt::Key_Print)});
+    entries.append({recordToggleActionId(), tr("Repeat the last recording (start or stop)"),
+                    QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_Print)});
     if (ScreenRecorder::canPause()) {
-        entries.append({recordPauseActionId(), tr("Pause or resume screen recording")});
+        entries.append({recordPauseActionId(), tr("Pause or resume screen recording"),
+                        QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_Print)});
     }
+    shortcuts_->setAppliedDefaults(store_.appliedShortcutDefaults);
     shortcuts_->sync(entries, deletedIds);
+    if (shortcuts_->appliedDefaults() != store_.appliedShortcutDefaults) {
+        store_.appliedShortcutDefaults = shortcuts_->appliedDefaults();
+        saveSettings();
+    }
 }
 
 QList<MenuTarget> App::menuTargets() const
@@ -840,6 +858,14 @@ void App::recordCapture(const QStringList &paths, const QString &displayName, co
     if (history_->record(entry)) {
         historyModified(true);
     }
+    // A capture the user made counts for Ctrl+Print (#168); intervals, recordings and edits do not.
+    if (triggerKind == QLatin1String("manual") || triggerKind == QLatin1String("cli")
+        || triggerKind == QLatin1String("repeat")) {
+        if (const std::optional<ImageFormat> format = imageFormatFromPath(paths.first()); format && !targetId.isEmpty()) {
+            store_.lastScreenshot = TargetStore::RepeatScreenshot{targetId, *format};
+            saveSettings();
+        }
+    }
     lastPaths_ = paths;
     lastCaptureTargetId_ = targetId;
     lastCaptureDisplayName_ = displayName;
@@ -851,6 +877,44 @@ void App::recordCapture(const QStringList &paths, const QString &displayName, co
     tray_->setStatusText(tr("Last capture: %1 at %2")
                              .arg(displayName, QLocale().toString(lastCaptureTimestamp_.time(),
                                                                   QLocale::ShortFormat)));
+}
+
+void App::noteLastScreenshot(const QString &targetId, ImageFormat format)
+{
+    if (targetId.isEmpty()) {
+        return;
+    }
+    store_.lastScreenshot = TargetStore::RepeatScreenshot{targetId, format};
+    saveSettings();
+}
+
+void App::repeatLastScreenshot()
+{
+    if (activeOverlay() || countdown_->isActive()) {
+        return;
+    }
+    if (!store_.lastScreenshot) {
+        startPrintNow(std::nullopt, true); // nothing to repeat yet: choose in the overlay
+        return;
+    }
+    const TargetStore::RepeatScreenshot last = *store_.lastScreenshot;
+    qCInfo(lcCapture) << "repeat screenshot" << last.targetId;
+    // A partly connected area keeps its rule: what is visible, with a passive notice.
+    if (!last.targetId.startsWith(QLatin1String("window:")) && !last.targetId.startsWith(QLatin1String("region:"))) {
+        const TriggerPlan plan = planTrigger(store_, last.targetId, currentScreens());
+        if (!plan.outputs.isEmpty() && !plan.partialNotifications.isEmpty()) {
+            notifyPartialCapture(tr("Partial capture"), plan.partialNotifications);
+        }
+    }
+    CliCaptureRequest request;
+    request.target = last.targetId;
+    request.format = last.format;
+    request.triggerKind = QStringLiteral("repeat");
+    captureAsync(request, [this](const CliCaptureResult &result) {
+        if (!result.ok) {
+            notifyError(tr("Could not repeat the screenshot"), {result.error});
+        }
+    });
 }
 
 void App::forgetCapturePath(const QString &path)
@@ -1004,6 +1068,10 @@ void App::trigger(const QString &id)
     }
     if (id == recordToggleActionId()) {
         toggleRecording(QStringLiteral("shortcut"));
+        return;
+    }
+    if (id == captureRepeatActionId()) {
+        repeatLastScreenshot();
         return;
     }
     if (id == recordPauseActionId()) {
