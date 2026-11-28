@@ -1851,6 +1851,23 @@ void CaptureSession::toggleRecordingAudio(RecordingAudioSource source)
     changed();
 }
 
+bool CaptureSession::recordingQualityAvailable() const
+{
+    return purpose_ == Purpose::Print && recordingFormatHasQuality(store().recordingFormat);
+}
+
+RecordingQuality CaptureSession::recordingQuality() const
+{
+    return store().recordingQuality;
+}
+
+void CaptureSession::setRecordingQuality(RecordingQuality quality)
+{
+    store().recordingQuality = quality; // the same stored default as Settings → Storage (#153, #166)
+    app_->saveSettings();
+    changed();
+}
+
 void CaptureSession::record(const QString &targetId)
 {
     if (finished_) {

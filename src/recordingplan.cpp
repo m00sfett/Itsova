@@ -5,7 +5,13 @@
 #include "imageoutput.h"
 
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QSaveFile>
+#include <QStandardPaths>
 
 #include <algorithm>
 #include <cmath>
@@ -114,6 +120,81 @@ RecordingAudioSelection RecordingTarget::availableAudio(RecordingAudioSelection 
         selection.toggle(RecordingAudioSource::Application);
     }
     return selection;
+}
+
+QString recordingQualityKey(RecordingQuality quality)
+{
+    switch (quality) {
+    case RecordingQuality::Low:
+        return QStringLiteral("low");
+    case RecordingQuality::Standard:
+        return QStringLiteral("standard");
+    case RecordingQuality::High:
+        return QStringLiteral("high");
+    }
+    return QStringLiteral("standard");
+}
+
+std::optional<RecordingQuality> recordingQualityFromKey(const QString &key)
+{
+    const QString normalized = key.trimmed().toLower();
+    for (RecordingQuality quality : allRecordingQualities()) {
+        if (normalized == recordingQualityKey(quality)) {
+            return quality;
+        }
+    }
+    return std::nullopt;
+}
+
+QString recordingQualityLabel(RecordingQuality quality)
+{
+    switch (quality) {
+    case RecordingQuality::Low:
+        return QCoreApplication::translate("RecordingPlan", "Low");
+    case RecordingQuality::Standard:
+        return QCoreApplication::translate("RecordingPlan", "Standard");
+    case RecordingQuality::High:
+        return QCoreApplication::translate("RecordingPlan", "High");
+    }
+    return {};
+}
+
+QList<RecordingQuality> allRecordingQualities()
+{
+    return {RecordingQuality::Low, RecordingQuality::Standard, RecordingQuality::High};
+}
+
+bool recordingFormatHasQuality(RecordingFormat format)
+{
+    return format != RecordingFormat::Gif;
+}
+
+std::optional<quint8> recordingEncoderQuality(RecordingQuality quality)
+{
+    switch (quality) {
+    case RecordingQuality::Low:
+        return quint8(30);
+    case RecordingQuality::Standard:
+        return std::nullopt; // today's behaviour: KPipeWire's own default
+    case RecordingQuality::High:
+        return quint8(85);
+    }
+    return std::nullopt;
+}
+
+int recordingLetterboxCrf(RecordingFormat format, RecordingQuality quality)
+{
+    // Standard keeps the values used before the tiers existed (#153): H.264 20, VP9 30.
+    const bool vp9 = format == RecordingFormat::WebM;
+    switch (quality) {
+    case RecordingQuality::Low:
+        return vp9 ? 38 : 28;
+    case RecordingQuality::Standard:
+        return vp9 ? 30 : 20;
+    case RecordingQuality::High:
+        return vp9 ? 24 : 16;
+    }
+    return vp9 ? 30 : 20;
 }
 
 QString recordingFormatKey(RecordingFormat format)
@@ -240,6 +321,83 @@ QString recordingFileName(const QString &filenameTemplate, const QString &token,
     const QString imageName = filenameFor(filenameTemplate, token, timestamp, ImageFormat::Png);
     const QString base = QFileInfo(imageName).completeBaseName();
     return (base.isEmpty() ? QStringLiteral("recording") : base) + QLatin1Char('.') + recordingExtension(format);
+}
+
+QString recordingTemporaryTemplate(const QString &directory, const QDateTime &timestamp, RecordingFormat format)
+{
+    return QDir(directory).filePath(QStringLiteral(".itsova-rec-%1-XXXXXX.%2")
+                                        .arg(timestamp.toString(QStringLiteral("yyyyMMdd_HHmmss")),
+                                             recordingExtension(format)));
+}
+
+QString pendingRecordingsFilePath()
+{
+    return QStandardPaths::writableLocation(QStandardPaths::GenericStateLocation)
+           + QStringLiteral("/itsova/pending-recordings.json");
+}
+
+namespace
+{
+
+bool writePendingRecordings(const QString &registry, const QList<PendingRecording> &recordings)
+{
+    if (recordings.isEmpty()) {
+        return !QFileInfo::exists(registry) || QFile::remove(registry);
+    }
+    QJsonArray array;
+    for (const PendingRecording &recording : recordings) {
+        array.append(QJsonObject{{QStringLiteral("temporary"), recording.temporaryPath},
+                                 {QStringLiteral("final"), recording.finalPath}});
+    }
+    QDir().mkpath(QFileInfo(registry).absolutePath());
+    QSaveFile file(registry);
+    if (!file.open(QIODevice::WriteOnly)) {
+        return false;
+    }
+    file.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+    file.write(QJsonDocument(array).toJson(QJsonDocument::Compact));
+    return file.commit();
+}
+
+} // namespace
+
+QList<PendingRecording> readPendingRecordings(const QString &registry)
+{
+    QFile file(registry);
+    if (!file.open(QIODevice::ReadOnly)) {
+        return {};
+    }
+    QList<PendingRecording> recordings;
+    const QJsonArray array = QJsonDocument::fromJson(file.readAll()).array();
+    for (const QJsonValue &value : array) {
+        const QJsonObject object = value.toObject();
+        PendingRecording recording{object.value(QStringLiteral("temporary")).toString(),
+                                   object.value(QStringLiteral("final")).toString()};
+        if (!recording.temporaryPath.isEmpty() && !recording.finalPath.isEmpty()) {
+            recordings.append(recording);
+        }
+    }
+    return recordings;
+}
+
+bool addPendingRecording(const QString &registry, const PendingRecording &recording)
+{
+    if (registry.isEmpty()) {
+        return true;
+    }
+    QList<PendingRecording> recordings = readPendingRecordings(registry);
+    recordings.append(recording);
+    return writePendingRecordings(registry, recordings);
+}
+
+bool removePendingRecording(const QString &registry, const QString &temporaryPath)
+{
+    if (registry.isEmpty()) {
+        return true;
+    }
+    QList<PendingRecording> recordings = readPendingRecordings(registry);
+    recordings.removeIf([&temporaryPath](const PendingRecording &r) { return r.temporaryPath == temporaryPath; });
+    return writePendingRecordings(registry, recordings);
 }
 
 QString uniqueRecordingPath(const QString &directory, const QString &fileName)

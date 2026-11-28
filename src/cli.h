@@ -134,6 +134,18 @@ public:
     {
         return {false, 1, {}, QStringLiteral("replay is not supported by this backend")};
     }
+    // Screen recording (#153): quality is "low", "standard", "high" or empty for the stored default.
+    virtual CliSimpleResult startRecording(const QString &targetId, int delaySeconds, const QString &quality)
+    {
+        Q_UNUSED(targetId);
+        Q_UNUSED(delaySeconds);
+        Q_UNUSED(quality);
+        return {false, 1, {}, QStringLiteral("record is not supported by this backend")};
+    }
+    virtual CliSimpleResult stopRecording()
+    {
+        return {false, 1, {}, QStringLiteral("record is not supported by this backend")};
+    }
 };
 
 class DBusCliBackend final : public CliBackend
@@ -159,6 +171,8 @@ public:
     CliSimpleResult latencyReport(QJsonArray *outArray) override;
     CliSimpleResult startReplay(const QString &filePath, const QString &screenName) override;
     CliSimpleResult stopReplay() override;
+    CliSimpleResult startRecording(const QString &targetId, int delaySeconds, const QString &quality) override;
+    CliSimpleResult stopRecording() override;
 };
 
 [[nodiscard]] bool isCliSubcommand(const QString &arg);

@@ -207,12 +207,14 @@ bool App::recordingAudioAvailable() const
         && ScreenRecorder::canRecordAudio();
 }
 
-QString App::startRecording(const QString &targetId, int delaySeconds, RecordingAudioSelection audio)
+QString App::startRecording(const QString &targetId, int delaySeconds, RecordingAudioSelection audio,
+                            std::optional<RecordingQuality> quality)
 {
     qCInfo(lcRecord) << "start requested for" << targetId << "delay" << delaySeconds;
     if (recorder_->isBusy() || recordingStartPending()) {
         return tr("A recording is already running.");
     }
+    nextRecordingQuality_ = quality;
     if (targetId == activeWindowRecordingTargetId()) {
         // #124: the window that has focus now (the overlay is already gone).
         const QString window =
@@ -220,7 +222,7 @@ QString App::startRecording(const QString &targetId, int delaySeconds, Recording
         if (window.isEmpty()) {
             return tr("No window has the focus.");
         }
-        return startRecording(window, delaySeconds, audio);
+        return startRecording(window, delaySeconds, audio, quality);
     }
     QString error;
     if (!recordingTargetFor(targetId, &error)) {
@@ -313,13 +315,15 @@ void App::startRecorder(const QString &targetId, RecordingAudioSelection audio)
         notifyError(tr("Recording failed"), {error});
         return;
     }
-    const QString directory = store_.effectiveCaptureDirectory();
+    const QString directory = store_.effectiveRecordingDirectory();
     if (!QDir().mkpath(directory)) {
         notifyError(tr("Recording failed"), {tr("The folder %1 could not be created.").arg(directory)});
         return;
     }
     ScreenRecorder::Options options;
     options.format = store_.recordingFormat;
+    options.quality = std::exchange(nextRecordingQuality_, std::nullopt).value_or(store_.recordingQuality);
+    options.pendingRegistry = pendingRecordingsFilePath();
     options.frameRate = store_.recordingFrameRate;
     options.includeCursor = store_.recordingCursor;
     if (!audio.isEmpty() && recordingAudioAvailable()) {

@@ -208,6 +208,23 @@ public:
         lastOverlayDelay = delaySeconds;
         return {true, 0, {}, {}};
     }
+
+    QString lastRecordTarget;
+    int lastRecordDelay = -1;
+    QString lastRecordQuality;
+    bool recordStopped = false;
+    CliSimpleResult startRecording(const QString &targetId, int delaySeconds, const QString &quality) override
+    {
+        lastRecordTarget = targetId;
+        lastRecordDelay = delaySeconds;
+        lastRecordQuality = quality;
+        return {true, 0, {}, {}};
+    }
+    CliSimpleResult stopRecording() override
+    {
+        recordStopped = true;
+        return {true, 0, {}, {}};
+    }
 };
 
 } // namespace
@@ -228,7 +245,41 @@ private Q_SLOTS:
     void requestJsonRoundTrip();
     void historySubcommand();
     void captureOcrOutput();
+    void recordSubcommand();
 };
+
+void CliTest::recordSubcommand()
+{
+    MockCliBackend backend;
+    QBuffer out;
+    QBuffer err;
+    out.open(QIODevice::ReadWrite);
+    err.open(QIODevice::ReadWrite);
+    const auto run = [&](const QStringList &args) {
+        out.setData({});
+        err.setData({});
+        return runCli(QStringList{QStringLiteral("itsova"), QStringLiteral("record")} + args, backend, out, err);
+    };
+
+    QCOMPARE(run({QStringLiteral("--quality"), QStringLiteral("High"), QStringLiteral("--delay=3"),
+                  QStringLiteral("screen:DP-1")}),
+             0);
+    QCOMPARE(backend.lastRecordTarget, QStringLiteral("screen:DP-1"));
+    QCOMPARE(backend.lastRecordDelay, 3);
+    QCOMPARE(backend.lastRecordQuality, QStringLiteral("high"));
+
+    QCOMPARE(run({QStringLiteral("all")}), 0);
+    QVERIFY(backend.lastRecordQuality.isEmpty()); // the stored default
+
+    QCOMPARE(run({QStringLiteral("--quality=ultra"), QStringLiteral("all")}), 2);
+    QVERIFY(!err.data().isEmpty());
+    QCOMPARE(run({QStringLiteral("--delay"), QStringLiteral("99"), QStringLiteral("all")}), 2);
+    QCOMPARE(run({}), 2);
+
+    QCOMPARE(run({QStringLiteral("--stop")}), 0);
+    QVERIFY(backend.recordStopped);
+    QVERIFY(isCliSubcommand(QStringLiteral("record")));
+}
 
 void CliTest::captureOcrOutput()
 {

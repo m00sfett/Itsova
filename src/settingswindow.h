@@ -130,6 +130,8 @@ private:
     QSpinBox *historyLimit_ = nullptr;
     // Screen recording (#30).
     QComboBox *recordingFormat_ = nullptr;
+    QComboBox *recordingQuality_ = nullptr; // #153
+    QLineEdit *recordingDirectory_ = nullptr; // #153
     QComboBox *recordingFrameRate_ = nullptr;
     QCheckBox *recordingCursor_ = nullptr;
     KKeySequenceWidget *recordToggleShortcut_ = nullptr;

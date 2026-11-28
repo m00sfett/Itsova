@@ -1600,8 +1600,8 @@ QWidget *SettingsWindow::createStoragePage()
     directoryRow->addWidget(directory_);
     directoryRow->addWidget(browse);
     form->addRow(tr("Folder:"), directoryRow);
-    form->addRow(QString(), makeHint(tr("All captures go into this folder, without subfolders. Leave empty for the "
-                                        "default."),
+    form->addRow(QString(), makeHint(tr("All screenshots go into this folder, without subfolders. Leave empty for "
+                                        "the default."),
                                      page));
 
     template_ = new QLineEdit(page);
@@ -1649,16 +1649,56 @@ QWidget *SettingsWindow::createStoragePage()
         QTimer::singleShot(3000, historyFeedback_, [label = historyFeedback_] { label->setVisible(false); });
     });
 
-    // Screen recording (#30): same folder and file names as captures, so only the video settings.
+    // Screen recording (#30): the file names follow the capture template; the folder can differ (#153).
     recordingFormat_ = new QComboBox(page);
     recordingFormat_->setAccessibleName(tr("Recording format"));
     recordingFormat_->addItem(tr("MP4 (H.264): plays everywhere"), int(RecordingFormat::Mp4));
     recordingFormat_->addItem(tr("GIF: animated image, no sound, larger files"), int(RecordingFormat::Gif));
     recordingFormat_->addItem(tr("WebM (VP9): small files for the web"), int(RecordingFormat::WebM));
+    recordingQuality_ = new QComboBox(page);
+    recordingQuality_->setAccessibleName(tr("Video quality"));
+    recordingQuality_->setToolTip(tr("Higher quality gives larger files. The recording overlay can change it, too."));
+    for (const RecordingQuality tier : allRecordingQualities()) {
+        recordingQuality_->addItem(tr("%1 quality").arg(recordingQualityLabel(tier)), int(tier));
+    }
     auto *formatRow = new QHBoxLayout;
     formatRow->addWidget(recordingFormat_);
+    formatRow->addSpacing(12);
+    formatRow->addWidget(recordingQuality_);
     formatRow->addStretch(1);
     form->addRow(tr("Recordings:"), formatRow);
+    recordingDirectory_ = new QLineEdit(page);
+    recordingDirectory_->setPlaceholderText(tr("Same folder as screenshots"));
+    recordingDirectory_->setAccessibleName(tr("Video folder"));
+    auto *videoBrowse = new QPushButton(QIcon::fromTheme(QStringLiteral("document-open-folder")), tr("Browse…"), page);
+    auto *videoFolderRow = new QHBoxLayout;
+    videoFolderRow->addWidget(recordingDirectory_);
+    videoFolderRow->addWidget(videoBrowse);
+    form->addRow(tr("Video folder:"), videoFolderRow);
+    const auto applyVideoDirectory = [this] {
+        if (updating_) {
+            return;
+        }
+        const QString text = recordingDirectory_->text().trimmed();
+        app_->store().recordingDirectory = text.isEmpty() ? QString() : QDir::cleanPath(text);
+        app_->storeChanged();
+    };
+    connect(recordingDirectory_, &QLineEdit::editingFinished, this, applyVideoDirectory);
+    connect(videoBrowse, &QPushButton::clicked, this, [this, applyVideoDirectory] {
+        const QString chosen = QFileDialog::getExistingDirectory(this, tr("Video Folder"),
+                                                                 app_->store().effectiveRecordingDirectory());
+        if (!chosen.isEmpty()) {
+            recordingDirectory_->setText(chosen);
+            applyVideoDirectory();
+        }
+    });
+    connect(recordingQuality_, &QComboBox::currentIndexChanged, this, [this] {
+        if (updating_) {
+            return;
+        }
+        app_->store().recordingQuality = RecordingQuality(recordingQuality_->currentData().toInt());
+        app_->storeChanged();
+    });
     recordingFrameRate_ = new QComboBox(page);
     recordingFrameRate_->setAccessibleName(tr("Recording frame rate"));
     for (const int rate : recordingFrameRates()) {
@@ -1756,6 +1796,7 @@ QWidget *SettingsWindow::createStoragePage()
             return;
         }
         app_->store().recordingFormat = RecordingFormat(recordingFormat_->currentData().toInt());
+        recordingQuality_->setVisible(recordingFormatHasQuality(app_->store().recordingFormat)); // none for GIF
         app_->storeChanged();
     });
     connect(recordingFrameRate_, &QComboBox::currentIndexChanged, this, [this] {
@@ -2421,6 +2462,9 @@ void SettingsWindow::refreshStorage()
     storageExport_->setOptions(store.exportOptions);
     historyLimit_->setValue(store.historyLimit);
     recordingFormat_->setCurrentIndex(recordingFormat_->findData(int(store.recordingFormat)));
+    recordingQuality_->setCurrentIndex(recordingQuality_->findData(int(store.recordingQuality)));
+    recordingQuality_->setVisible(recordingFormatHasQuality(store.recordingFormat));
+    recordingDirectory_->setText(store.recordingDirectory);
     recordingFrameRate_->setCurrentIndex(
         std::max(0, recordingFrameRate_->findData(effectiveFrameRate(RecordingFormat::Mp4, store.recordingFrameRate))));
     recordingCursor_->setChecked(store.recordingCursor);

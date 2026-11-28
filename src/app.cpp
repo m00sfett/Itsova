@@ -318,6 +318,44 @@ App::App(QObject *parent)
     } else if (store_.usePrintKey && !PrintKey::isDecided(*config_)) {
         claimPrintKey();
     }
+    QTimer::singleShot(0, this, &App::offerLeftoverRecordings);
+}
+
+void App::offerLeftoverRecordings()
+{
+    // A crash or power loss leaves the hidden recording file behind (#153). Only files registered
+    // at their start are offered; nothing is deleted without the user's answer.
+    const QString registry = pendingRecordingsFilePath();
+    for (const PendingRecording &pending : readPendingRecordings(registry)) {
+        if (!QFileInfo::exists(pending.temporaryPath)) {
+            removePendingRecording(registry, pending.temporaryPath);
+            continue;
+        }
+        QMessageBox box(QMessageBox::Question, tr("Unfinished Recording"),
+                        tr("Itsova closed during a recording. The unfinished file is still there and may not play "
+                           "completely."),
+                        QMessageBox::NoButton);
+        box.setInformativeText(tr("Keep it as %1 or delete it?").arg(QFileInfo(pending.finalPath).fileName()));
+        QPushButton *keepBtn = box.addButton(tr("Keep Recording"), QMessageBox::AcceptRole);
+        QPushButton *deleteBtn = box.addButton(tr("Delete Recording"), QMessageBox::DestructiveRole);
+        QPushButton *laterBtn = box.addButton(tr("Ask Again Later"), QMessageBox::RejectRole);
+        box.setEscapeButton(laterBtn);
+        box.exec();
+        if (box.clickedButton() == keepBtn) {
+            const QFileInfo finalInfo(pending.finalPath);
+            const QString target = uniqueRecordingPath(finalInfo.absolutePath(), finalInfo.fileName());
+            if (QFile::rename(pending.temporaryPath, target)) {
+                removePendingRecording(registry, pending.temporaryPath);
+                recordCapture({target}, tr("Recording"), QString(), QStringLiteral("record"));
+            } else {
+                notifyError(tr("Recording not kept"),
+                            {tr("%1 could not be renamed.").arg(QFileInfo(pending.temporaryPath).fileName())});
+            }
+        } else if (box.clickedButton() == deleteBtn) {
+            QFile::remove(pending.temporaryPath);
+            removePendingRecording(registry, pending.temporaryPath);
+        }
+    }
 }
 
 void App::claimPrintKey()

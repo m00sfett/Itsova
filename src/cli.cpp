@@ -1,4 +1,5 @@
 #include "cli.h"
+#include "recordingplan.h"
 
 #include "latencytrace.h"
 #include "ocrengine.h"
@@ -1509,11 +1510,114 @@ static int handleReplay(const QStringList &args, CliBackend &backend, QIODevice 
     return res.exitCode;
 }
 
+CliSimpleResult DBusCliBackend::startRecording(const QString &targetId, int delaySeconds, const QString &quality)
+{
+    QString err;
+    const QDBusMessage reply =
+        callControl(QStringLiteral("StartRecordingWithQuality"), {targetId, delaySeconds, quality}, 15'000, &err);
+    if (!err.isEmpty()) {
+        return {false, 1, {}, err};
+    }
+    const QString msg = reply.arguments().value(0).toString();
+    return {msg.isEmpty(), msg.isEmpty() ? 0 : 1, {}, msg};
+}
+
+CliSimpleResult DBusCliBackend::stopRecording()
+{
+    QString err;
+    callControl(QStringLiteral("StopRecording"), {}, 10'000, &err);
+    return {err.isEmpty(), err.isEmpty() ? 0 : 1, {}, err};
+}
+
+static int handleRecord(const QStringList &args, CliBackend &backend, QIODevice &out, QIODevice &err)
+{
+    QString target;
+    QString quality;
+    int delay = 0;
+    bool stop = false;
+    for (int i = 0; i < args.size(); ++i) {
+        const QString &arg = args.at(i);
+        if (arg == QLatin1String("-h") || arg == QLatin1String("--help")) {
+            writeLine(out, QStringLiteral("Usage: itsova record [--delay <seconds>] [--quality low|standard|high] "
+                                          "<target>\n"
+                                          "       itsova record --stop\n\n"
+                                          "Record a monitor, area or window (see itsova list targets). "
+                                          "--quality applies to this recording only; GIF ignores it."));
+            return 0;
+        }
+        if (arg == QLatin1String("--stop")) {
+            stop = true;
+            continue;
+        }
+        if (arg == QLatin1String("--quality") || arg.startsWith(QLatin1String("--quality="))) {
+            if (arg == QLatin1String("--quality")) {
+                if (i + 1 >= args.size()) {
+                    writeLine(err, CliText::tr("--quality requires low, standard or high."));
+                    return 2;
+                }
+                quality = args.at(++i);
+            } else {
+                quality = arg.mid(10);
+            }
+            if (!recordingQualityFromKey(quality)) {
+                writeLine(err, CliText::tr("Unknown recording quality: %1 (use low, standard or high).").arg(quality));
+                return 2;
+            }
+            quality = recordingQualityKey(*recordingQualityFromKey(quality));
+            continue;
+        }
+        if (arg == QLatin1String("--delay") || arg.startsWith(QLatin1String("--delay="))) {
+            QString value;
+            if (arg == QLatin1String("--delay")) {
+                if (i + 1 >= args.size()) {
+                    writeLine(err, CliText::tr("--delay requires a number of seconds."));
+                    return 2;
+                }
+                value = args.at(++i);
+            } else {
+                value = arg.mid(8);
+            }
+            bool ok = false;
+            delay = value.toInt(&ok);
+            if (!ok || delay < 0 || delay > 60) {
+                writeLine(err, CliText::tr("--delay must be between 0 and 60 seconds."));
+                return 2;
+            }
+            continue;
+        }
+        if (arg.startsWith(QLatin1Char('-'))) {
+            writeLine(err, CliText::tr("Unknown option: %1").arg(arg));
+            return 2;
+        }
+        if (!target.isEmpty()) {
+            writeLine(err, CliText::tr("Unexpected argument: %1").arg(arg));
+            return 2;
+        }
+        target = arg;
+    }
+    if (stop) {
+        const CliSimpleResult res = backend.stopRecording();
+        if (!res.ok) {
+            writeLine(err, res.error);
+        }
+        return res.exitCode;
+    }
+    if (target.isEmpty()) {
+        writeLine(err, CliText::tr("Missing recording target."));
+        return 2;
+    }
+    const CliSimpleResult res = backend.startRecording(target, delay, quality);
+    if (!res.ok) {
+        writeLine(err, res.error);
+    }
+    return res.exitCode;
+}
+
 bool isCliSubcommand(const QString &arg)
 {
     return arg == QLatin1String("capture") || arg == QLatin1String("list") || arg == QLatin1String("area")
         || arg == QLatin1String("interval") || arg == QLatin1String("overlay") || arg == QLatin1String("history")
-        || arg == QLatin1String("latency") || arg == QLatin1String("replay");
+        || arg == QLatin1String("latency") || arg == QLatin1String("replay") || arg == QLatin1String("record");
 }
 
 int runCli(const QStringList &arguments, CliBackend &backend, QIODevice &out, QIODevice &err)
@@ -1545,6 +1649,9 @@ int runCli(const QStringList &arguments, CliBackend &backend, QIODevice &out, QI
     }
     if (subcommand == QLatin1String("latency")) {
         return handleLatency(subArgs, backend, out, err);
+    }
+    if (subcommand == QLatin1String("record")) {
+        return handleRecord(subArgs, backend, out, err);
     }
     if (subcommand == QLatin1String("replay")) {
         return handleReplay(subArgs, backend, out, err);

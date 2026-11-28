@@ -7,6 +7,8 @@
 #include "windowlist.h"
 
 #include <PipeWireRecord>
+#include <QDateTime>
+#include <QTemporaryFile>
 
 #include <QCoreApplication>
 #include <QFile>
@@ -150,6 +152,21 @@ bool ScreenRecorder::start(const RecordingTarget &target, const Options &options
 
     target_ = target;
     options_ = options;
+    {
+        // The encoder writes to a hidden file in the target folder (#153): same file system, so
+        // publishing is a rename, and nothing half-written shows up under the final name.
+        const QFileInfo finalInfo(options_.path);
+        QTemporaryFile temporary(
+            recordingTemporaryTemplate(finalInfo.absolutePath(), QDateTime::currentDateTime(), options_.format));
+        temporary.setAutoRemove(false);
+        if (!temporary.open()) {
+            Q_EMIT failed(tr("The folder %1 is not writable.").arg(finalInfo.absolutePath()));
+            return false;
+        }
+        encoderPath_ = temporary.fileName();
+        temporary.close();
+        addPendingRecording(options_.pendingRegistry, {encoderPath_, options_.path});
+    }
     if (!options_.audio.isEmpty()) {
         if (options_.format == RecordingFormat::Gif || !canRecordAudio()) {
             qCInfo(lcRecord) << "audio is unavailable for this recording";
@@ -200,7 +217,15 @@ void ScreenRecorder::onStreamReady(quint64 objectSerial, quint32 nodeId)
     }
     encoder_->setEncoder(wanted);
     encoder_->setMaxFramerate(quint32(effectiveFrameRate(options_.format, options_.frameRate)), 1);
-    encoder_->setOutput(options_.path);
+    encoder_->setOutput(encoderPath_);
+    if (recordingFormatHasQuality(options_.format)) {
+        if (const std::optional<quint8> quality = recordingEncoderQuality(options_.quality)) {
+            encoder_->setQuality(*quality);
+        }
+        encoder_->setEncodingPreference(options_.quality == RecordingQuality::High
+                                            ? PipeWireBaseEncodedStream::Quality
+                                            : PipeWireBaseEncodedStream::NoPreference);
+    }
 #ifdef ITSOVA_KPIPEWIRE_SERIAL
     if (objectSerial != 0) {
         encoder_->setObjectSerial(objectSerial);
@@ -235,7 +260,7 @@ void ScreenRecorder::onEncoderStateChanged()
             const qint64 now = monotonic_.elapsed();
             clock_.start(now);
             for (const auto source : options_.audio.sources()) {
-                auto capture = RecordingAudioCapture::start(source, recordingAudioSourceLabel(source), options_.path,
+                auto capture = RecordingAudioCapture::start(source, recordingAudioSourceLabel(source), encoderPath_,
                                                             monotonic_, now, target_.windowPid, options_.microphoneDevice);
                 if (capture) {
                     audioCaptures_.push_back(std::move(capture));
@@ -308,23 +333,30 @@ void ScreenRecorder::finalizeFile()
         stream_->disconnect(this);
         stream_.release()->deleteLater();
     }
-    const QFileInfo info(options_.path);
+    const QFileInfo info(encoderPath_);
     if (!info.exists() || info.size() == 0) {
-        const QString path = options_.path;
+        discardTemporary();
         cleanUp();
         setState(State::Idle);
-        QFile::remove(path);
         Q_EMIT failed(tr("The recording ended without any frames."));
         return;
     }
     finalizer_ = std::make_unique<RecordingFinalizer>();
     connect(finalizer_.get(), &RecordingFinalizer::done, this, [this](bool extended, const QString &note) {
         if (extended) {
-            qCInfo(lcRecord) << "finalized" << options_.path << "last frame held" << note;
+            qCInfo(lcRecord) << "finalized" << encoderPath_ << "last frame held" << note;
         } else {
-            qCInfo(lcRecord) << "finalized" << options_.path << note;
+            qCInfo(lcRecord) << "finalized" << encoderPath_ << note;
         }
-        const QString path = options_.path;
+        QString publishError;
+        const QString path = publishTemporary(&publishError);
+        if (path.isEmpty()) {
+            finalizer_.release()->deleteLater();
+            cleanUp();
+            setState(State::Idle);
+            Q_EMIT failed(publishError);
+            return;
+        }
         const RecordingTarget target = target_;
         const qint64 duration = finalDurationMs_;
         const QString endReason = endReason_;
@@ -349,7 +381,8 @@ void ScreenRecorder::finalizeFile()
             qCInfo(lcRecord) << "no usable audio samples for recording";
         }
     }
-    finalizer_->finalize(options_.path, finalDurationMs_, pauses, options_.metadata, windowResizes_, audioTracks);
+    finalizer_->setQuality(recordingFormatHasQuality(options_.format) ? options_.quality : RecordingQuality::Standard);
+    finalizer_->finalize(encoderPath_, finalDurationMs_, pauses, options_.metadata, windowResizes_, audioTracks);
 }
 
 void ScreenRecorder::pollWindowSize()
@@ -383,12 +416,9 @@ void ScreenRecorder::stop(const QString &origin)
         if (encoder_ && encoder_->state() != PipeWireBaseEncodedStream::Idle) {
             encoder_->stop();
         } else {
-            const QString path = options_.path;
+            discardTemporary();
             cleanUp();
             setState(State::Idle);
-            if (QFileInfo(path).exists() && QFileInfo(path).size() == 0) {
-                QFile::remove(path);
-            }
         }
         return;
     case State::Recording:
@@ -469,13 +499,10 @@ void ScreenRecorder::fail(const QString &error)
         return;
     }
     qCWarning(lcRecord) << "recording failed while" << state_ << ":" << error;
-    const QString path = options_.path;
+    // An error (disk full, encoder failure) leaves no partial file behind (#153).
+    discardTemporary();
     cleanUp();
     setState(State::Idle);
-    const QFileInfo info(path);
-    if (info.exists() && info.size() == 0) {
-        QFile::remove(path);
-    }
     Q_EMIT failed(error);
 }
 
@@ -492,6 +519,33 @@ void ScreenRecorder::setState(State state)
     qCInfo(lcRecord) << "state" << state_ << "->" << state;
     state_ = state;
     Q_EMIT stateChanged(state);
+}
+
+void ScreenRecorder::discardTemporary()
+{
+    if (encoderPath_.isEmpty()) {
+        return;
+    }
+    QFile::remove(encoderPath_);
+    removePendingRecording(options_.pendingRegistry, encoderPath_);
+    encoderPath_.clear();
+}
+
+QString ScreenRecorder::publishTemporary(QString *error)
+{
+    const QFileInfo finalInfo(options_.path);
+    const QString published = uniqueRecordingPath(finalInfo.absolutePath(), finalInfo.fileName());
+    if (!QFile::rename(encoderPath_, published)) {
+        *error = tr("The recording could not be renamed to %1. It is kept as %2.")
+                     .arg(QFileInfo(published).fileName(), QFileInfo(encoderPath_).fileName());
+        removePendingRecording(options_.pendingRegistry, encoderPath_);
+        encoderPath_.clear();
+        return {};
+    }
+    removePendingRecording(options_.pendingRegistry, encoderPath_);
+    encoderPath_.clear();
+    options_.path = published;
+    return published;
 }
 
 void ScreenRecorder::cleanUp()

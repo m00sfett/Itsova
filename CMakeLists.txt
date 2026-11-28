@@ -386,6 +386,7 @@ if(BUILD_TESTING)
         itsova_nested_test(replay)
         itsova_nested_test(tray-visibility OPTIONS --apps kcalc --rc "[General]\\nTrayIcon=recording")
         itsova_nested_test(record-default OPTIONS --apps kcalc)
+        itsova_nested_test(record-quality OPTIONS --rc "[Recording]\\nDirectory[$e]=$HOME/Videos/itsova")
     endif()
 
     # Opt-in check that translated panel button titles fit (#73); never run by CTest.

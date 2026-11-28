@@ -1,4 +1,5 @@
 #include "controlservice.h"
+#include "recordingplan.h"
 
 #include "logging.h"
 #include "app.h"
@@ -404,6 +405,22 @@ QString ControlService::StartRecording(const QString &targetId, int delaySeconds
         return {};
     }
     return app_->startRecording(targetId, delaySeconds);
+}
+
+QString ControlService::StartRecordingWithQuality(const QString &targetId, int delaySeconds, const QString &quality)
+{
+    qCInfo(lcDbus) << "StartRecordingWithQuality" << targetId << delaySeconds << quality;
+    if (targetId.isEmpty()) {
+        return tr("A recording target is required.");
+    }
+    std::optional<RecordingQuality> tier;
+    if (!quality.trimmed().isEmpty()) {
+        tier = recordingQualityFromKey(quality);
+        if (!tier) {
+            return tr("Unknown recording quality: %1 (use low, standard or high).").arg(quality);
+        }
+    }
+    return app_->startRecording(targetId, delaySeconds, {}, tier);
 }
 
 void ControlService::StopRecording()
