@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Video quality tiers Low, Standard and High under Settings → Storage and in the recording overlay. Standard keeps the previous encoder settings; GIF has no tier. The letterbox re-encode follows the chosen tier (#153).
 - An optional separate video folder under Settings → Storage. Empty keeps recording into the screenshot folder (#153).
 - `itsova record [--delay N] [--quality low|standard|high] <target>` and `itsova record --stop`, and the D-Bus method `StartRecordingWithQuality`, start a recording with a quality for that recording only (#153).
+- `itsova repeat`, `itsova record --repeat | --pause | --resume | --status [--json]` and the D-Bus methods `RepeatLastScreenshot` and `RepeatLastRecording` give scripts the repeat shortcuts, pause and the recording state (#169).
 - The Plasma widget opens by itself when the Print overlay closes, showing the new capture; *Settings → General* turns this off (#167).
 - `Ctrl+Print` repeats the last screenshot with the same target and format, and `Ctrl+Shift+Print` repeats the last recording with the same target, format, quality, audio and cursor setting; a second press stops it. Without a last capture, the overlay opens in the matching mode. A target that is gone gives a persistent error instead of another target (#168).
 
