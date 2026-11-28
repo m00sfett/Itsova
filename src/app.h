@@ -218,6 +218,12 @@ private:
     void notify(const QString &eventId, const QString &title, const QStringList &messages);
     // True when nothing unreleased is held, or the user chose to discard it (#166).
     [[nodiscard]] bool confirmDiscardUnreleased();
+    // The capture overlay, area selector or color picker on screen, if any.
+    [[nodiscard]] QObject *openOverlay() const;
+    // No notifications while an overlay is open (#166): queues show and returns true; the queue is
+    // shown once the overlay is gone.
+    bool deferWhileOverlayOpen(std::function<void()> show);
+    void flushPendingNotices();
     void notifyError(const QString &title, const QStringList &messages);
     void showInFolder(const QStringList &paths);
     void pruneHistory();
@@ -254,6 +260,7 @@ private:
     std::unique_ptr<ThumbnailCache> thumbnails_;
     QSet<QString> thumbnailsPending_;
     QTimer *historyChangedTimer_ = nullptr;
+    QList<std::function<void()>> pendingNotices_;
     QStringList lastPaths_;
     QString lastCaptureTargetId_;
     QString lastCaptureDisplayName_;
