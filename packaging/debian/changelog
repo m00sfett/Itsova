@@ -1,4 +1,4 @@
-itsova (0.13.1) UNRELEASED; urgency=medium
+itsova (0.13.2) UNRELEASED; urgency=medium
 
   * Preserve recording timing when finalizing video and audio.
   * Add opt-in recording from the default system output or microphone.
@@ -10,6 +10,7 @@ itsova (0.13.1) UNRELEASED; urgency=medium
   * Ask what happens to the original when an edit is saved.
   * Hold notifications while the overlay is open; keep larger errors.
   * Add video quality tiers, a separate video folder and hidden recording files.
+  * Repeat the last screenshot or recording with default shortcuts.
 
  -- Itsova contributors <m00sfett@users.noreply.github.com>  Sat, 28 Nov 2026 22:20:00 +0100
 
