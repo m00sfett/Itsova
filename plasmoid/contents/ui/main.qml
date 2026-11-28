@@ -240,6 +240,11 @@ PlasmoidItem {
             root.refreshRecording();
         }
 
+        // The Print overlay closed (#167): show the new capture.
+        function dbusShowWidget() {
+            root.expanded = true;
+        }
+
         function dbusCaptured(success) {
             if (success) {
                 root.flashing = true;
@@ -279,13 +284,42 @@ PlasmoidItem {
         }
     }
 
+    // Targets of one kind for the three target menus (#167).
+    function targetsOf(kinds) {
+        let list = [];
+        for (let i = 0; i < targetModel.count; ++i) {
+            const target = targetModel.get(i);
+            if (kinds.indexOf(target.kind) >= 0) {
+                list.push({targetId: target.targetId, kind: target.kind, name: target.name,
+                           shortcut: target.shortcut, available: target.available,
+                           intervalActive: target.intervalActive === true});
+            }
+        }
+        return list;
+    }
+    property var groupTargets: []
+    property var areaTargets: []
+    property var screenTargets: []
+    function rebuildTargetLists() {
+        groupTargets = targetsOf(["group"]);
+        areaTargets = targetsOf(["area"]);
+        screenTargets = targetsOf(["monitor", "all"]);
+    }
+    Connections {
+        target: targetModel
+        function onCountChanged() { root.rebuildTargetLists(); }
+        function onDataChanged() { root.rebuildTargetLists(); }
+    }
+
     fullRepresentation: PlasmaExtras.Representation {
         id: dialog
 
-        Layout.minimumWidth: Kirigami.Units.gridUnit * 24
-        Layout.preferredWidth: Kirigami.Units.gridUnit * 28
-        Layout.minimumHeight: Kirigami.Units.gridUnit * 14
-        Layout.preferredHeight: Kirigami.Units.gridUnit * 24
+        // Large by default for a good overview of the recent captures; the popup can be resized
+        // down to one row of tiles (#167).
+        Layout.minimumWidth: Kirigami.Units.gridUnit * 20
+        Layout.preferredWidth: Kirigami.Units.gridUnit * 30
+        Layout.minimumHeight: Kirigami.Units.gridUnit * 17
+        Layout.preferredHeight: Kirigami.Units.gridUnit * 34
         collapseMarginsHint: true
 
         header: PlasmaExtras.PlasmoidHeading {
@@ -294,18 +328,20 @@ PlasmoidItem {
                 anchors.fill: parent
                 spacing: Kirigami.Units.smallSpacing
 
-                PlasmaExtras.Heading {
-                    Layout.fillWidth: true
-                    Layout.leftMargin: Kirigami.Units.smallSpacing
-                    level: 1
-                    text: "Itsova"
-                }
+                // Delay, record, color picker and new area as a small toolbar (#167). The system
+                // tray draws its own title, so the name only shows in a standalone popup.
                 PlasmaComponents3.ToolButton {
                     id: delayButton
                     icon.name: root.countdownActive ? "dialog-cancel" : "chronometer"
+                    // The chosen delay stays visible next to the icon; without one the icon is enough.
+                    display: root.countdownActive || root.delaySeconds > 0 ? PlasmaComponents3.AbstractButton.TextBesideIcon
+                                                                           : PlasmaComponents3.AbstractButton.IconOnly
                     text: root.countdownActive ? i18n("Cancel")
                         : root.delaySeconds > 0 ? i18n("%1 s", root.delaySeconds)
                         : i18n("Delay")
+                    Accessible.name: root.countdownActive ? i18n("Cancel the countdown") : i18n("Capture delay")
+                    PlasmaComponents3.ToolTip.text: root.countdownActive ? i18n("Cancel the countdown") : i18n("Capture delay")
+                    PlasmaComponents3.ToolTip.visible: hovered
                     checkable: !root.countdownActive
                     checked: !root.countdownActive && root.delaySeconds > 0
                     onClicked: {
@@ -354,29 +390,47 @@ PlasmoidItem {
                         }
                     }
                 }
-                PlasmaComponents3.ToolButton {
+                ToolIcon {
                     icon.name: "media-record"
-                    text: i18n("Record")
+                    text: i18n("Record…")
                     enabled: !root.recording
                     onClicked: root.afterClose(() => root.call("OpenRecordOverlay"))
                 }
-                PlasmaComponents3.ToolButton {
+                ToolIcon {
                     icon.name: "color-picker"
-                    display: PlasmaComponents3.AbstractButton.IconOnly
                     text: i18n("Pick Color")
-                    PlasmaComponents3.ToolTip.text: text
-                    PlasmaComponents3.ToolTip.visible: hovered
                     onClicked: root.afterClose(() => root.call("PickColor"))
                 }
-                PlasmaComponents3.ToolButton {
+                ToolIcon {
                     icon.name: "list-add"
                     text: i18n("Add Area")
                     onClicked: root.afterClose(() => root.call("AddArea"))
+                }
+                PlasmaExtras.Heading {
+                    Layout.fillWidth: true
+                    Layout.leftMargin: Kirigami.Units.smallSpacing
+                    level: 3
+                    text: "Itsova"
+                    elide: Text.ElideRight
+                    opacity: (Plasmoid.containmentDisplayHints & PlasmaCore.Types.ContainmentDrawsPlasmoidHeading) ? 0 : 1
+                }
+                PlasmaComponents3.ToolButton {
+                    // Stops what runs in the background: the recording first, else all intervals.
+                    visible: root.recording || root.activeIntervalCount > 0
+                    enabled: root.recordingState !== "finishing"
+                    icon.name: "media-playback-stop"
+                    display: PlasmaComponents3.AbstractButton.IconOnly
+                    text: root.recording ? i18n("Stop Recording") : i18n("Stop All Intervals")
+                    Accessible.name: text
+                    PlasmaComponents3.ToolTip.text: text
+                    PlasmaComponents3.ToolTip.visible: hovered
+                    onClicked: root.call(root.recording ? "StopRecording" : "StopAllIntervals")
                 }
                 PlasmaComponents3.ToolButton {
                     icon.name: "configure"
                     display: PlasmaComponents3.AbstractButton.IconOnly
                     text: i18n("Configure Itsova…")
+                    Accessible.name: text
                     PlasmaComponents3.ToolTip.text: text
                     PlasmaComponents3.ToolTip.visible: hovered
                     onClicked: {
@@ -392,27 +446,31 @@ PlasmoidItem {
             position: PlasmaComponents3.ToolBar.Footer
             RowLayout {
                 anchors.fill: parent
-                PlasmaComponents3.ToolButton {
+                spacing: Kirigami.Units.smallSpacing
+                FooterButton {
                     icon.name: "document-open"
-                    text: i18n("Open Last Capture")
+                    text: i18nc("@action:button short for Open Last Capture", "Open")
+                    toolTip: i18n("Open Last Capture")
                     enabled: root.hasLastCapture
                     onClicked: {
                         root.expanded = false;
                         root.call("OpenLastCapture");
                     }
                 }
-                PlasmaComponents3.ToolButton {
+                FooterButton {
                     icon.name: "document-edit"
-                    text: i18n("Edit Last Capture")
+                    text: i18nc("@action:button short for Edit Last Capture", "Edit")
+                    toolTip: i18n("Edit Last Capture")
                     enabled: root.hasLastCapture
                     onClicked: {
                         root.expanded = false;
                         root.call("EditLastCapture");
                     }
                 }
-                PlasmaComponents3.ToolButton {
+                FooterButton {
                     icon.name: "folder-pictures"
-                    text: i18n("Open Capture Folder")
+                    text: i18nc("@action:button short for Open Capture Folder", "Folder")
+                    toolTip: i18n("Open Capture Folder")
                     onClicked: {
                         root.expanded = false;
                         root.call("OpenCaptureFolder");
@@ -420,6 +478,16 @@ PlasmoidItem {
                 }
                 Item {
                     Layout.fillWidth: true
+                }
+                PlasmaComponents3.ToolButton {
+                    visible: root.historyEntries.length > 0
+                    icon.name: "edit-clear-history"
+                    display: PlasmaComponents3.AbstractButton.IconOnly
+                    text: i18n("Clear History")
+                    Accessible.name: text
+                    PlasmaComponents3.ToolTip.text: i18n("Clear the recent captures (image files are kept)")
+                    PlasmaComponents3.ToolTip.visible: hovered
+                    onClicked: root.call("ClearHistory")
                 }
             }
         }
@@ -441,12 +509,62 @@ PlasmoidItem {
 
         ColumnLayout {
             anchors.fill: parent
-            spacing: 0
+            spacing: Kirigami.Units.smallSpacing
             visible: root.running
+
+            // Groups, areas and screens: three equal buttons, each opening its target menu.
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.leftMargin: Kirigami.Units.smallSpacing
+                Layout.rightMargin: Kirigami.Units.smallSpacing
+                spacing: Kirigami.Units.smallSpacing
+                uniformCellSizes: true
+
+                TargetMenuButton {
+                    icon.name: "object-group"
+                    text: i18nc("@action:button", "Groups")
+                    count: root.groupTargets.length
+                    menu: groupMenu
+                }
+                TargetMenuButton {
+                    icon.name: "select-rectangular"
+                    text: i18nc("@action:button", "Areas")
+                    count: root.areaTargets.length
+                    menu: areaMenu
+                }
+                TargetMenuButton {
+                    icon.name: "monitor"
+                    text: i18nc("@action:button", "Screens")
+                    count: root.screenTargets.length
+                    menu: screenMenu
+                }
+            }
+
+            TargetMenu {
+                id: groupMenu
+                targets: root.groupTargets
+                onCaptureRequested: id => root.afterClose(() => root.call("Trigger", [id]))
+                onConfigureRequested: { root.expanded = false; root.call("Configure", [""]); }
+            }
+            TargetMenu {
+                id: areaMenu
+                targets: root.areaTargets
+                offerAddArea: true
+                onCaptureRequested: id => root.afterClose(() => root.call("Trigger", [id]))
+                onAddAreaRequested: root.afterClose(() => root.call("AddArea"))
+                onConfigureRequested: { root.expanded = false; root.call("Configure", [""]); }
+            }
+            TargetMenu {
+                id: screenMenu
+                targets: root.screenTargets
+                onCaptureRequested: id => root.afterClose(() => root.call("Trigger", [id]))
+                onConfigureRequested: { root.expanded = false; root.call("Configure", [""]); }
+            }
 
             RowLayout {
                 Layout.fillWidth: true
-                Layout.margins: Kirigami.Units.smallSpacing
+                Layout.leftMargin: Kirigami.Units.smallSpacing
+                Layout.rightMargin: Kirigami.Units.smallSpacing
                 visible: root.recording
                 spacing: Kirigami.Units.smallSpacing
 
@@ -467,106 +585,26 @@ PlasmoidItem {
                     text: root.recordingState === "paused" ? i18n("Resume") : i18n("Pause")
                     onClicked: root.call("PauseRecording", [root.recordingState !== "paused"])
                 }
-                PlasmaComponents3.ToolButton {
-                    icon.name: "media-playback-stop"
-                    text: i18n("Stop")
-                    enabled: root.recordingState !== "finishing"
-                    onClicked: root.call("StopRecording")
-                }
+            }
+
+            PlasmaComponents3.Label {
+                Layout.fillWidth: true
+                Layout.leftMargin: Kirigami.Units.largeSpacing
+                visible: root.activeIntervalCount > 0 && !root.recording
+                text: i18np("1 interval capture active", "%1 interval captures active", root.activeIntervalCount)
+                font: Kirigami.Theme.smallFont
+                elide: Text.ElideRight
             }
 
             Kirigami.Separator {
                 Layout.fillWidth: true
-                visible: root.recording
             }
 
-            RowLayout {
-                Layout.fillWidth: true
-                Layout.margins: Kirigami.Units.smallSpacing
-                visible: root.activeIntervalCount > 0
-                spacing: Kirigami.Units.smallSpacing
-
-                Kirigami.Icon {
-                    Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
-                    Layout.preferredHeight: Kirigami.Units.iconSizes.smallMedium
-                    source: "chronometer"
-                }
-                PlasmaComponents3.Label {
-                    Layout.fillWidth: true
-                    text: i18np("1 interval capture active", "%1 interval captures active", root.activeIntervalCount)
-                    font: Kirigami.Theme.smallFont
-                }
-                PlasmaComponents3.ToolButton {
-                    icon.name: "media-playback-stop"
-                    text: i18n("Stop All")
-                    onClicked: root.call("StopAllIntervals")
-                }
-            }
-
-            Kirigami.Separator {
-                Layout.fillWidth: true
-                visible: root.activeIntervalCount > 0
-            }
-
-            PlasmaComponents3.ScrollView {
+            RecentSection {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-
-                contentItem: ListView {
-                    id: list
-                    model: targetModel
-                    clip: true
-                    spacing: 0
-                    topMargin: Kirigami.Units.smallSpacing
-                    bottomMargin: Kirigami.Units.smallSpacing
-                    highlight: null
-                    currentIndex: -1
-
-                    section.property: "section"
-                    section.delegate: Kirigami.ListSectionHeader {
-                        required property string section
-                        width: ListView.view.width
-                        label: section
-                    }
-
-                    footer: RecentSection {
-                        width: ListView.view.width
-                        entries: root.historyEntries
-                        expanded: Plasmoid.configuration.recentExpanded
-                        onExpandedToggled: value => Plasmoid.configuration.recentExpanded = value
-                        onAction: (action, entryId, path) => root.historyAction(action, entryId, path)
-                        onClearRequested: root.call("ClearHistory")
-                    }
-
-                    delegate: TargetRow {
-                        width: ListView.view.width
-                        onCaptureRequested: id => root.afterClose(() => root.call("Trigger", [id]))
-                        onToggleIntervalRequested: (id, active) => {
-                            if (active) {
-                                root.call("StopInterval", [id]);
-                            } else {
-                                root.afterClose(() => root.call("StartInterval", [id, 0, 0, 0, false]));
-                            }
-                        }
-                        onEditRequested: (id, kind) => {
-                            if (kind === "area") {
-                                root.afterClose(() => root.call("EditArea", [id]));
-                            } else {
-                                root.expanded = false;
-                                root.call("Configure", [id]);
-                            }
-                        }
-                        onRenameRequested: (id, name, done) => root.call("Rename", [id, name], error => done(error || ""))
-                        onDeleteRequested: id => root.call("Remove", [id])
-                    }
-
-                    PlasmaExtras.PlaceholderMessage {
-                        anchors.centerIn: parent
-                        width: parent.width - Kirigami.Units.gridUnit * 4
-                        visible: list.count === 0 && root.running
-                        text: i18n("Loading…")
-                    }
-                }
+                entries: root.historyEntries
+                onAction: (action, entryId, path) => root.historyAction(action, entryId, path)
             }
         }
     }

@@ -215,6 +215,7 @@ Q_SIGNALS:
     void captured(bool success);
     void historyChanged();
     void recordingChanged();
+    void showWidgetRequested(); // #167
 
 private:
     void executeTriggerNow(const QString &id);

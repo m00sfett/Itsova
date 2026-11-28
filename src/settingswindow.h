@@ -141,6 +141,7 @@ private:
     QCheckBox *usePrintKey_ = nullptr;
     QCheckBox *printOpensOverlay_ = nullptr;
     QCheckBox *privacyMode_ = nullptr;
+    QCheckBox *openWidgetAfterOverlay_ = nullptr; // #167
     QCheckBox *replayLoop_ = nullptr;
     QCheckBox *replayShowCursor_ = nullptr;
     QComboBox *overlayStart_ = nullptr;

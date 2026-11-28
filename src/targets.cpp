@@ -450,6 +450,7 @@ void TargetStore::load(const KConfig &config)
     usePrintKey = general.readEntry("UsePrintKey", true);
     printOpensOverlay = general.readEntry("PrintOpensOverlay", true);
     privacyMode = general.readEntry("PrivacyMode", false);
+    openWidgetAfterOverlay = general.readEntry("OpenWidgetAfterOverlay", true);
     const QString start = general.readEntry("OverlayStart", QString());
     if (start == QLatin1String("frozen")) {
         overlayStart = OverlayStart::Frozen;
@@ -665,6 +666,7 @@ void TargetStore::save(KConfig &config) const
     general.writeEntry("UsePrintKey", usePrintKey);
     general.writeEntry("PrintOpensOverlay", printOpensOverlay);
     general.writeEntry("PrivacyMode", privacyMode);
+    general.writeEntry("OpenWidgetAfterOverlay", openWidgetAfterOverlay);
     general.deleteEntry("SaveImmediatelyOnPrint"); // replaced by PrivacyMode (#166)
     general.writeEntry("Language", uiLanguage);
     switch (overlayStart) {
