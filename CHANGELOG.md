@@ -25,6 +25,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The README starts with a Quick Start and a "Why Itsova" section. Installation, requirements and audio compatibility moved to `INSTALL.md`; tests and translation helpers moved to `CONTRIBUTING.md`. Permissions are split into "Recording, Audio and the Print Key" and "Privacy & Security".
+- The README now says that the MCP access modes limit MCP clients only, and that `Allowlist` allows `annotate_image` without a dialog on files inside the capture directory.
 - `Ctrl+Shift+Print` replaces the start/stop recording shortcut and `Ctrl+Alt+Print` pauses or resumes; both, and `Ctrl+Print`, are bound by default, also over an empty binding from an earlier version (#168).
 - Recordings are written to a hidden `.itsova-rec-…` file in the target folder and renamed to the final name only when encoding and finalizing are complete. A taken name gets `-2`, `-3` at that moment. Errors such as a full disk delete the hidden file; after a crash Itsova asks on the next start whether to keep or delete it (#153).
 - Print saves the full screenshot immediately again, also while the overlay opens. This replaces the RAM-first default from 0.12.0 and the *Save full screenshot immediately on Print* switch. Saving a selection in the overlay keeps the Print screenshot (#166).
@@ -39,6 +41,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The README no longer claims that Qt's network stack is not linked. Itsova's code makes no network requests, but Qt Multimedia and KPipeWire load Qt Network and libcurl. The README also names Qt 6 Multimedia (required) and `libpulse` (optional) in the requirements, and uses the tool name "Marker".
 - Recordings are created with mode 0644 like screenshots, not 0600 (#176).
 - Saving a redacting edit warns in the original dialog that the kept original is not redacted (#175).
 - Preserve recording timing through pause, resume, and window resizing. The recording finalizer can attach separate audio tracks on the same timeline and excludes samples from paused intervals (#154).
